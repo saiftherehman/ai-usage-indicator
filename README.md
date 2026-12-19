@@ -1,14 +1,16 @@
 # Usage Indicator for Claude Code
 
-A GNOME Shell extension that shows how much of your Claude Code limits is
-left, right in the top bar. I kept opening the usage page in the browser to
+Shows how much of your Claude Code limits is left, right in the top bar or
+tray. On GNOME it is a Shell extension; on Windows, macOS and other Linux
+desktops (KDE, XFCE, Cinnamon, MATE) it is a small tray app. I kept opening the usage page in the browser to
 see whether a long session would last, so this puts the numbers one click
 away.
 
-A small star in the top bar changes colour with what is left of the current
-session. Click it and you get the session (5 hour) and weekly limits as two
-battery bars, when each one refills, and whether you are on track to last
-until then.
+A small star changes colour with what is left of the current session. Click
+it and you get the session (5 hour) and weekly limits with a battery bar,
+when each one refills, and whether you are on track to last until then. The
+GNOME version draws real battery bars; tray menus can only show text, so the
+tray app uses `■■■■■□□□□□`.
 
 **Unofficial.** This is a personal project, not made by or affiliated with
 Anthropic. It reads the usage numbers from the same endpoint the Claude
@@ -42,28 +44,60 @@ once per level per limit window.
 
 ## What you need
 
-| | |
-|---|---|
-| Desktop | GNOME Shell 45 to 50 |
-| Claude Code | Installed and signed in (`claude auth login`). The indicator uses its login |
-| Terminal | `gnome-terminal` or `ptyxis`, only for the sign-in and reconnect buttons |
+Everywhere: **Claude Code**, installed and signed in (`claude auth login`).
+The indicator uses its login.
 
-Tested on Ubuntu 26.04 with GNOME 50 on Wayland. Older GNOME versions in the
-list above should work but have not been tried.
+| System | Version | Also needs | Tested |
+|---|---|---|---|
+| Linux, GNOME | GNOME Shell 45 to 50 | `gnome-terminal` or `ptyxis` for the sign-in button | Yes, Ubuntu 26.04, GNOME 50, Wayland |
+| Linux, KDE / XFCE / Cinnamon / MATE | Python 3.9+ with pip | A system tray, and `python3-gi` with AppIndicator for the best tray support | Tray app run on Ubuntu 26.04; these desktops not yet |
+| Windows | 10 or 11 | Python 3.9+ from python.org | Not yet |
+| macOS | 12 or newer | Python 3.9+ (Apple's, or from python.org) | Not yet |
+
+Where the login is read from: `~/.claude/.credentials.json` on Linux and
+Windows, and the Keychain item `Claude Code-credentials` on macOS (the first
+time, macOS may ask whether to allow this).
 
 ## Install
 
+First get the code: `git clone https://github.com/saiftherehman/claude-usage-indicator.git`,
+or **Code > Download ZIP** on GitHub and unzip it.
+
+**GNOME:**
+
 ```bash
-git clone https://github.com/saiftherehman/claude-usage-indicator.git
 cd claude-usage-indicator
 ./install.sh
 ```
 
 It copies the extension to `~/.local/share/gnome-shell/extensions/` and turns
 it on. On Wayland, log out and back in once; the star then appears on the
-right of the top bar. Running `./install.sh` again updates it.
+right of the top bar. To remove it: `./uninstall.sh`.
 
-To remove it: `./uninstall.sh`. Your Claude Code login is not touched.
+**Windows, macOS, other Linux desktops:**
+
+```bash
+cd claude-usage-indicator/tray
+python3 install.py
+```
+
+On Windows type `py install.py`. It copies the app and its two libraries
+(pystray and Pillow, pinned versions, prebuilt packages only) into its own
+folder, starts it at every login and starts it now. On Windows the star may
+first sit behind the `^` arrow next to the clock; drag it out to keep it in
+view. To remove it: `python3 install.py --remove`, then **Quit** in the
+star's menu.
+
+| System | App folder | Started at login by |
+|---|---|---|
+| Windows | `%LOCALAPPDATA%\claude-usage-indicator` | A shortcut in the Startup folder |
+| macOS | `~/Library/Application Support/claude-usage-indicator` | `~/Library/LaunchAgents/io.github.saiftherehman.claude-usage.plist` |
+| Linux | `~/.local/share/claude-usage-indicator` | `~/.config/autostart/claude-usage-indicator.desktop` |
+
+Running either installer again updates it. On GNOME the tray installer
+refuses and points to the extension, and the tray app does not start while
+the extension is on, so you never get two stars. Your Claude Code login is
+never touched by installing or removing.
 
 ## How it works, and what it reads
 
@@ -108,8 +142,16 @@ claude-usage-indicator/
 │   ├── extension.js     top-bar star, menu, network check, notifications
 │   ├── state.js         the logic with no GNOME parts (states, colours, pace)
 │   └── stylesheet.css   menu and battery styling
-├── tests/test_state.js  tests for state.js
-├── install.sh
+├── tray/                the tray app for Windows, macOS and other Linux desktops
+│   ├── usage_tray.py    tray icon, menu, checks, notifications
+│   ├── core.py          the same rules as state.js, in Python
+│   ├── system.py        per-OS parts: login, terminal, notifications
+│   ├── install.py       install, start at login, --remove
+│   └── requirements.txt pinned library versions
+├── tests/
+│   ├── test_state.js    tests for state.js
+│   └── test_core.py     the same cases for core.py
+├── install.sh           GNOME extension install
 ├── uninstall.sh
 ├── CHANGELOG.md
 └── LICENSE              MIT
@@ -119,21 +161,23 @@ claude-usage-indicator/
 
 | What | Where |
 |---|---|
-| Refresh interval | `POLL_SECONDS` in `extension.js` |
-| When numbers count as old | `STALE_SECONDS` in `state.js` |
-| Notification levels | `NOTIFY_LEVELS` in `state.js` |
+| Refresh interval | `POLL_SECONDS` in `extension.js` and `tray/usage_tray.py` |
+| When numbers count as old | `STALE_SECONDS` in `state.js` and `tray/core.py` (keep them the same) |
+| Notification levels | `NOTIFY_LEVELS` in `state.js` and `tray/core.py` |
 | Star colour thresholds | `leftTone` in `state.js` |
 | Colours and sizes in the menu | `stylesheet.css` (the battery cell width must match `CELL_WIDTH` in `extension.js`) |
 
 ## Tests
 
 ```bash
-gjs -m tests/test_state.js
+gjs -m tests/test_state.js            # GNOME extension logic
+python3 -m unittest discover tests    # tray app logic
 ```
 
-`gjs` comes with GNOME. The tests cover reading the login file, the server
-answers, the colours, the pace guess and the notification levels. The parts
-that draw the menu are checked by hand.
+`gjs` comes with GNOME. Both test files check the same cases (reading the
+login, server answers, colours, pace, notification levels), so the two
+versions follow the same rules. The parts that draw the menus are checked by
+hand.
 
 ## License
 

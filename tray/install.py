@@ -1,0 +1,115 @@
+"""Install the tray app for this user: copy it, add its libraries, start it at
+every login and start it now. Windows, macOS and Linux desktops except GNOME
+(GNOME uses the extension: ../install.sh).
+
+    python3 install.py           install or update
+    python3 install.py --remove  stop starting it at login and delete it
+"""
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SYSTEM = platform.system()
+FILES = ("usage_tray.py", "core.py", "system.py")
+NAME = "Usage Indicator for Claude Code"
+LABEL = "io.github.saiftherehman.claude-usage"     # macOS LaunchAgent label
+HOME = Path.home()
+
+if SYSTEM == "Windows":
+    DEST = Path(os.environ.get("LOCALAPPDATA", HOME / "AppData" / "Local")) / "claude-usage-indicator"
+    PYTHON = Path(sys.executable).with_name("pythonw.exe")     # no console window
+    AUTOSTART = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / f"{NAME}.lnk"
+elif SYSTEM == "Darwin":
+    DEST = HOME / "Library" / "Application Support" / "claude-usage-indicator"
+    PYTHON = Path(sys.executable)
+    AUTOSTART = HOME / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+else:
+    DEST = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local" / "share")) / "claude-usage-indicator"
+    PYTHON = Path(sys.executable)
+    AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "autostart" / "claude-usage-indicator.desktop"
+APP = DEST / "usage_tray.py"
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, check=True, **kw)
+
+
+def ps_quote(s):
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def add_autostart():
+    AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
+    if SYSTEM == "Windows":
+        run(["powershell", "-NoProfile", "-Command",
+             f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut({ps_quote(AUTOSTART)}); "
+             f"$s.TargetPath = {ps_quote(PYTHON)}; $s.Arguments = '\"' + {ps_quote(APP)} + '\"'; "
+             f"$s.WorkingDirectory = {ps_quote(DEST)}; $s.Save()"])
+    elif SYSTEM == "Darwin":
+        AUTOSTART.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{LABEL}</string>
+  <key>ProgramArguments</key><array><string>{PYTHON}</string><string>{APP}</string></array>
+  <key>RunAtLoad</key><true/>
+</dict></plist>
+""", encoding="utf-8")
+    else:
+        AUTOSTART.write_text(f"""[Desktop Entry]
+Type=Application
+Name={NAME}
+Comment=Remaining Claude Code session and weekly limits in the tray
+Exec="{PYTHON}" "{APP}"
+X-GNOME-Autostart-enabled=true
+""", encoding="utf-8")
+
+
+def start():
+    if SYSTEM == "Darwin":
+        uid = os.getuid()
+        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
+        run(["launchctl", "bootstrap", f"gui/{uid}", str(AUTOSTART)])
+    else:
+        flags = {"creationflags": subprocess.DETACHED_PROCESS} if SYSTEM == "Windows" else {"start_new_session": True}
+        subprocess.Popen([str(PYTHON), str(APP)], cwd=DEST, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, **flags)
+
+
+def install():
+    if SYSTEM == "Linux" and "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
+        sys.exit("This is GNOME: use the GNOME Shell extension instead. In the repo folder run ./install.sh")
+    if sys.version_info < (3, 9):
+        sys.exit(f"Python 3.9 or newer is needed; this is {platform.python_version()}.")
+    if SYSTEM == "Windows" and not PYTHON.exists():
+        sys.exit(f"pythonw.exe not found next to {sys.executable}. Install Python from python.org.")
+    DEST.mkdir(parents=True, exist_ok=True)
+    for name in FILES:
+        shutil.copy2(HERE / name, DEST / name)
+    print("Installing the libraries (pystray, Pillow) into", DEST / "lib")
+    run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+         "--only-binary", ":all:", "--upgrade", "--target", str(DEST / "lib"), "-r", str(HERE / "requirements.txt")])
+    add_autostart()
+    start()
+    print(f"Installed in {DEST}. It starts at every login; the star should appear in the tray now.")
+    if SYSTEM == "Windows":
+        print("If you don't see it, click the ^ arrow next to the clock and drag the star out.")
+
+
+def remove():
+    if SYSTEM == "Darwin":
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+    if AUTOSTART.exists():
+        AUTOSTART.unlink()
+    shutil.rmtree(DEST, ignore_errors=True)
+    print("Removed. If the star is still showing, choose Quit in its menu. Your Claude Code login is not touched.")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--remove"]:
+        remove()
+    else:
+        install()

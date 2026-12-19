@@ -1,5 +1,13 @@
 # Changelog
 
+## 4 (unreleased)
+
+- Tray app for Windows, macOS and Linux desktops other than GNOME
+  (`tray/`), with its own installer that starts it at login. Same rules as
+  the extension, checked by the same test cases.
+- On GNOME the tray app and its installer step aside for the extension, so
+  there is never a second star.
+
 ## 3 (2026-12-19)
 
 - First public release. New extension ID
