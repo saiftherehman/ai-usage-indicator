@@ -6,7 +6,8 @@
   `claude-usage@saiftherehman.github.io` and name "Usage Indicator for
   Claude Code".
 - Added `install.sh`, `uninstall.sh` and tests for the logic in `state.js`.
-- The "no data" placeholder is a plain hyphen.
+- The "no data" placeholder is a plain hyphen, and the "runs out early" line
+  starts with a plain "!".
 
 ## 1 and 2
 

@@ -174,7 +174,7 @@ class UsageSection extends PopupMenu.PopupBaseMenuItem {
         const [paceTone, paceText] = {
             idle: ['ok', '✓ Full'],
             fine: ['ok', '✓ Lasts till then'],
-            fast: ['warn', `⚠ Runs out ${formatDuration((p.until ?? 0) - (p.emptyIn ?? 0))} early`],
+            fast: ['warn', `! Runs out ${formatDuration((p.until ?? 0) - (p.emptyIn ?? 0))} early`],
             empty: ['crit', '✕ Empty'],
         }[p.verdict];
         this._pace.text = paceText;
