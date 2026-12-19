@@ -1,0 +1,9 @@
+# Editor and OS clutter
+*.swp
+*~
+.vscode/
+.idea/
+.DS_Store
+
+# Packed extension
+*.zip

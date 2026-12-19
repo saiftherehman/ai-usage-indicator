@@ -1,0 +1,61 @@
+.cu-star { font-weight: bold; font-size: 1.25em; }
+.cu-star-green { color: #6fd36f; }
+.cu-star-blue { color: #5aa9f0; }
+.cu-star-yellow { color: #f2d84a; }
+.cu-star-orange { color: #f08a30; }
+.cu-star-red { color: #ff5a5a; }
+.cu-star-grey { color: #8a8a8a; }
+.cu-ok { color: #8fd18f; }
+.cu-warn { color: #f0b85a; }
+.cu-crit { color: #ff6b6b; }
+.cu-dim { color: #9a9a9a; }
+.cu-title { font-weight: bold; font-size: 1.05em; }
+.cu-header { color: #e8a084; }
+.cu-sub { color: #aaaaaa; font-size: 0.9em; }
+.cu-warn-text { color: #f0b85a; font-size: 0.9em; }
+.cu-section { spacing: 2px; padding: 2px 0; }
+.cu-row { spacing: 0; }
+.cu-name { width: 72px; }
+.cu-big { font-weight: bold; padding-left: 12px; }
+.cu-text-green { color: #6fd36f; }
+.cu-text-blue { color: #5aa9f0; }
+.cu-text-yellow { color: #f2d84a; }
+.cu-text-orange { color: #f08a30; }
+.cu-text-red { color: #ff5a5a; }
+.cu-text-grey { color: #9a9a9a; }
+
+/* Battery: 10 cells of 10%, drains from the right like a phone battery.
+   Cell width must match CELL_WIDTH in extension.js. */
+.cu-batt { border: 1px solid; border-radius: 4px; padding: 2px; spacing: 2px; }
+.cu-batt-nub { width: 2px; height: 6px; border-radius: 0 2px 2px 0; margin-left: 1px; }
+.cu-batt.cu-batt-green { border-color: rgba(111,211,111,0.7); }
+.cu-batt.cu-batt-blue { border-color: rgba(90,169,240,0.7); }
+.cu-batt.cu-batt-yellow { border-color: rgba(242,216,74,0.7); }
+.cu-batt.cu-batt-orange { border-color: rgba(240,138,48,0.7); }
+.cu-batt.cu-batt-red { border-color: rgba(255,90,90,0.8); }
+.cu-batt.cu-batt-grey { border-color: rgba(154,154,154,0.6); }
+.cu-batt-nub.cu-batt-green { background-color: rgba(111,211,111,0.7); }
+.cu-batt-nub.cu-batt-blue { background-color: rgba(90,169,240,0.7); }
+.cu-batt-nub.cu-batt-yellow { background-color: rgba(242,216,74,0.7); }
+.cu-batt-nub.cu-batt-orange { background-color: rgba(240,138,48,0.7); }
+.cu-batt-nub.cu-batt-red { background-color: rgba(255,90,90,0.8); }
+.cu-batt-nub.cu-batt-grey { background-color: rgba(154,154,154,0.6); }
+.cu-cell { width: 16px; height: 10px; border-radius: 2px; background-color: rgba(255,255,255,0.08); }
+.cu-cell-fill { border-radius: 2px; }
+.cu-fill-green { background-color: #5cc05c; }
+.cu-fill-blue { background-color: #4a98e0; }
+.cu-fill-yellow { background-color: #e6c93a; }
+.cu-fill-orange { background-color: #e57d25; }
+.cu-fill-red { background-color: #e5484d; }
+.cu-fill-grey { background-color: #6f6f6f; }
+
+.cu-pace { font-size: 0.9em; }
+.cu-banner { spacing: 3px; padding: 8px 10px; border-radius: 8px; width: 300px; }
+.cu-banner-crit { background-color: rgba(229,72,77,0.18); border: 1px solid rgba(229,72,77,0.55); }
+.cu-banner-warn { background-color: rgba(240,168,48,0.16); border: 1px solid rgba(240,168,48,0.55); }
+.cu-banner-dim { background-color: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.18); }
+.cu-banner-head { font-weight: bold; }
+.cu-banner-todo { font-size: 0.9em; color: #dddddd; }
+.cu-action { font-weight: bold; color: #e8a084; }
+.cu-guide { font-size: 0.9em; color: #bbbbbb; }
+.cu-guide-now { font-weight: bold; color: #ffffff; }
