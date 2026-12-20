@@ -232,6 +232,7 @@ class Tray:
                     ("Open usage page in browser", lambda: webbrowser.open(USAGE_PAGE)),
                     ("Quit", self.quit)]
         return {"headline": headline, "todo": todo, "limits": limits, "signin_note": signin_note,
+                "star_tone": core.star_tone(self.state, self.data, self.stale()),
                 "account": "  \u00b7  ".join(x for x in (self.plan and f"{self.plan} plan", system.read_email()) if x),
                 "actions": actions}
 
@@ -248,6 +249,9 @@ class Tray:
                 rows += [item(line, None, enabled=False) for line in limit_lines(title.ljust(7), info)]
         if v["signin_note"]:
             rows.append(item(v["signin_note"], None, enabled=False))
+        rows.append(item("Star colours", pystray.Menu(*[
+            item(f"{tone.capitalize()}: {text}" + ("  (now)" if tone == v["star_tone"] else ""), None, enabled=False)
+            for tone, text in core.STAR_GUIDE])))
         rows.append(pystray.Menu.SEPARATOR)
         rows += [item(label, fn) for label, fn in v["actions"]]
         return rows

@@ -103,6 +103,17 @@ def left_tone(left):
     return "red"
 
 
+# What each star colour means, as in state.js; the menu and panel show it.
+STAR_GUIDE = (
+    ("green", "More than 75% of the session left"),
+    ("blue", "More than 50% left"),
+    ("yellow", "More than 25% left"),
+    ("orange", "Less than 25% left"),
+    ("red", "Signed out, or a limit is used up"),
+    ("grey", "Numbers are old, offline, or needs reconnecting"),
+)
+
+
 def star_tone(state, data, stale):
     if state in ("signin", "notinstalled"):
         return "red"

@@ -1,6 +1,7 @@
 """Tests for tray/core.py. Same cases as test_state.js, so the tray app and the
 GNOME extension follow the same rules. Run: python3 -m unittest discover tests"""
 import json
+import re
 import sys
 import unittest
 from datetime import datetime, timezone
@@ -79,6 +80,14 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(core.bar(62), "▰" * 6 + "▱" * 4)
         self.assertEqual(core.bar(0), "▱" * 10)
         self.assertEqual(core.bar(25), "▰" * 3 + "▱" * 7)   # 2.5 cells rounds up
+
+
+class GuideTest(unittest.TestCase):
+    def test_star_guide_matches_gnome_extension(self):
+        js = (Path(__file__).resolve().parent.parent / "claude-usage@saiftherehman.github.io" / "state.js").read_text()
+        block = js[js.index("STAR_GUIDE = ["):js.index("];", js.index("STAR_GUIDE = ["))]
+        pairs = tuple(re.findall(r"\['(\w+)', '([^']+)'\]", block))
+        self.assertEqual(pairs, core.STAR_GUIDE)
 
 
 if __name__ == "__main__":
