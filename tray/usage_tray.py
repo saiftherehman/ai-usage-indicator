@@ -84,7 +84,7 @@ class Tray:
 
     def check(self):
         """Read the login, ask the server, update the icon and menu."""
-        if not system.claude_installed():
+        if not system.claude_path():
             self.state = "notinstalled"
             return
         login = core.creds_state(system.read_login(), time.time() * 1000)
@@ -158,8 +158,8 @@ class Tray:
             rows.append(item(account, None, enabled=False))
         if todo:
             rows.append(item(todo, None, enabled=False))
-        action = {"signin": ("Sign in to Claude", lambda: self.run_fix(system.SIGNIN_COMMAND)),
-                  "reconnect": ("Open Claude in terminal", lambda: self.run_fix(system.RECONNECT_COMMAND)),
+        action = {"signin": ("Sign in to Claude", lambda: self.run_fix(system.SIGNIN_ARGS)),
+                  "reconnect": ("Open Claude in terminal", lambda: self.run_fix(system.RECONNECT_ARGS)),
                   "notinstalled": ("How to install Claude Code", lambda: webbrowser.open(INSTALL_PAGE))}.get(self.state)
         if action:
             rows.append(item(action[0], action[1]))
@@ -181,8 +181,8 @@ class Tray:
                  item("Quit", lambda: self.icon.stop())]
         return rows
 
-    def run_fix(self, command):
-        if not system.open_terminal(command) and command == system.SIGNIN_COMMAND:
+    def run_fix(self, args):
+        if not system.open_terminal(args) and args == system.SIGNIN_ARGS:
             webbrowser.open("https://claude.ai/login")
         # Check again a little later, once the sign-in or reconnect is done.
         threading.Timer(20, self.wake.set).start()

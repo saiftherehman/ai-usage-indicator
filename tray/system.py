@@ -3,6 +3,7 @@ terminal, notifications, and where small state files go."""
 import json
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -14,8 +15,11 @@ ACCOUNT_FILE = HOME / ".claude.json"
 KEYCHAIN_SERVICE = "Claude Code-credentials"         # macOS keeps the login in the Keychain
 GNOME_UUID = "claude-usage@saiftherehman.github.io"
 
-SIGNIN_COMMAND = "claude auth login"
-RECONNECT_COMMAND = "claude"
+# Claude Code's own installer puts it here, and on Windows does not add the
+# folder to PATH, so PATH alone is not enough to find it.
+CLAUDE_DEFAULT = HOME / ".local" / "bin" / ("claude.exe" if SYSTEM == "Windows" else "claude")
+SIGNIN_ARGS = ["auth", "login"]
+RECONNECT_ARGS = []
 
 
 def read_login():
@@ -42,8 +46,12 @@ def read_email():
         return None
 
 
-def claude_installed():
-    return shutil.which("claude") is not None
+def claude_path():
+    """Full path of the claude command, or None if it is not installed."""
+    found = shutil.which("claude")
+    if found:
+        return found
+    return str(CLAUDE_DEFAULT) if CLAUDE_DEFAULT.is_file() else None
 
 
 def state_dir():
@@ -77,13 +85,17 @@ LINUX_TERMINALS = (
 )
 
 
-def open_terminal(command):
-    """Run one of the fixed commands above in a new terminal window."""
+def open_terminal(args):
+    """Run claude with one of the fixed argument lists above in a new terminal."""
+    claude = claude_path()
+    if not claude:
+        return False
     if SYSTEM == "Windows":
-        subprocess.Popen(["cmd", "/c", "start", "Claude", "cmd", "/k", command])
+        subprocess.Popen(["cmd", "/c", "start", "Claude", "cmd", "/k", claude, *args])
         return True
+    command = shlex.join([claude, *args])
     if SYSTEM == "Darwin":
-        subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{command}"',
+        subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{applescript_text(command)}"',
                           "-e", 'tell application "Terminal" to activate'])
         return True
     for argv in LINUX_TERMINALS:
