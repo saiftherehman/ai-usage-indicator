@@ -10,7 +10,7 @@ A small star changes colour with what is left of the current session. Click
 it and you get the session (5 hour) and weekly limits with a battery bar,
 when each one refills, and whether you are on track to last until then. The
 GNOME version draws real battery bars; tray menus can only show text, so the
-tray app uses `■■■■■□□□□□`.
+tray app uses `▰▰▰▰▰▱▱▱▱▱`.
 
 **Unofficial.** This is a personal project, not made by or affiliated with
 Anthropic. It reads the usage numbers from the same endpoint the Claude

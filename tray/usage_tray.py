@@ -6,6 +6,7 @@ shows the session and weekly limits, when they refill and whether they last.
 """
 import json
 import logging
+import queue
 import logging.handlers
 import sys
 import threading
@@ -22,6 +23,17 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 import core  # noqa: E402
 import system  # noqa: E402
+
+# The battery panel needs tkinter. macOS cannot run it beside the tray icon
+# (both must own the main thread), and some Linux systems lack python3-tk;
+# both then keep the plain text menu.
+try:
+    if system.SYSTEM == "Darwin":
+        raise ImportError
+    import tkinter
+    import panel
+except ImportError:
+    tkinter = panel = None
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 USAGE_PAGE = "https://claude.ai/settings/usage"
@@ -56,31 +68,45 @@ def clock_time(iso):
     return local.strftime("%H:%M" if local.date() == datetime.now().date() else "%a %H:%M")
 
 
-def limit_lines(title, used, resets_at, window, dim):
-    """Two menu lines for one limit, e.g.
-    Session  ■■■■■■□□□□  62% left
-       Refills in 2h 10m (14:30), lasts till then"""
+def limit_info(used, resets_at, window, dim):
+    """What one limit shows, for both the text menu and the panel. None if no data."""
     if used is None:
-        return [f"{title}  no data"]
+        return None
     left = 100 - min(100, used)
     p = core.pace(used, resets_at, core.WINDOW_SECONDS[window], time.time() * 1000)
-    when = ("not started yet" if p["until"] is None
-            else f"refills in {core.format_duration(p['until'])} ({clock_time(resets_at)})")
-    verdict = {"idle": "full", "fine": "lasts till then", "empty": "empty",
-               "fast": f"! runs out {core.format_duration((p['until'] or 0) - (p['empty_in'] or 0))} early",
-               }[p["verdict"]]
-    old = "  (old numbers)" if dim else ""
-    return [f"{title}  {core.bar(left)}  {left}% left{old}", f"     {when[0].upper()}{when[1:]}, {verdict}"]
+    when = ("Not started yet" if p["until"] is None
+            else f"Refills in {core.format_duration(p['until'])} ({clock_time(resets_at)})")
+    verdict, verdict_tone = {
+        "idle": ("full", "ok"), "fine": ("lasts till then", "ok"), "empty": ("empty", "crit"),
+        "fast": (f"! runs out {core.format_duration((p['until'] or 0) - (p['empty_in'] or 0))} early", "warn"),
+    }[p["verdict"]]
+    return {"left": left, "tone": "grey" if dim else core.left_tone(left), "when": when,
+            "verdict": verdict, "verdict_tone": "dim" if dim else verdict_tone, "dim": dim}
+
+
+def limit_lines(title, info):
+    """Two text-menu lines for one limit, e.g.
+    Session  ▰▰▰▰▰▰▱▱▱▱  62% left
+       Refills in 2h 10m (14:30), lasts till then"""
+    if info is None:
+        return [f"{title}  no data"]
+    old = "  (old numbers)" if info["dim"] else ""
+    return [f"{title}  {core.bar(info['left'])}  {info['left']}% left{old}",
+            f"     {info['when']}, {info['verdict']}"]
 
 
 class StarIcon(pystray.Icon):
-    """On Windows pystray opens the menu only on a right click; open it on a
-    left click too, as the other systems and the GNOME version do."""
+    """pystray on Windows opens the menu only on a right click. A left click
+    opens the battery panel (or the menu, without tkinter), as on GNOME."""
+    on_left_click = None
 
     def _on_notify(self, wparam, lparam):
         if system.SYSTEM == "Windows":
             from pystray._util import win32
             if lparam == win32.WM_LBUTTONUP:
+                if self.on_left_click:
+                    self.on_left_click()
+                    return
                 lparam = win32.WM_RBUTTONUP
         super()._on_notify(wparam, lparam)
 
@@ -95,6 +121,7 @@ class Tray:
         except (OSError, ValueError):
             self.notified = {}
         self.wake = threading.Event()
+        self.ui = queue.Queue()     # requests for the panel, which lives on the main thread
         self.icon = StarIcon("claude-usage", STARS["grey"], "Usage Indicator for Claude Code",
                                  pystray.Menu(self.menu_items))
 
@@ -178,40 +205,56 @@ class Tray:
         elif s_used is not None:
             self.icon.title = f"Session {100 - s_used}% left, weekly {100 - (w_used or 0)}% left"
         self.icon.update_menu()
+        self.ui.put(("refresh",))
+
+    def view(self):
+        """Everything the menu and the panel show, worked out once."""
+        headline, todo = core.STATES[self.state][1:]
+        limits = []
+        if self.data:
+            dim = self.stale()
+            for key, title in (("five_hour", "Session"), ("seven_day", "Weekly")):
+                part = self.data.get(key)
+                used = core.js_round(part["utilization"]) if part else None
+                limits.append((title, limit_info(used, part and part.get("resets_at"), key, dim)))
+        signin_left = self.signin_until / 1000 - time.time() if self.signin_until else None
+        signin_note = (f"Sign-in runs out in {core.format_duration(signin_left)}. "
+                       "Open Claude Code before then to keep it."
+                       if signin_left is not None and 0 < signin_left < core.SIGNIN_WARN_DAYS * 86400 else "")
+        actions = []
+        main = {"signin": ("Sign in to Claude", lambda: self.run_fix(system.SIGNIN_ARGS)),
+                "notinstalled": ("How to install Claude Code", lambda: webbrowser.open(INSTALL_PAGE))}.get(self.state)
+        if main:
+            actions.append(main)
+        if self.state != "notinstalled":
+            actions.append(("Open Claude in terminal", lambda: self.run_fix(system.RECONNECT_ARGS)))
+        actions += [("Refresh now", self.wake.set),
+                    ("Open usage page in browser", lambda: webbrowser.open(USAGE_PAGE)),
+                    ("Quit", self.quit)]
+        return {"headline": headline, "todo": todo, "limits": limits, "signin_note": signin_note,
+                "account": "  \u00b7  ".join(x for x in (self.plan and f"{self.plan} plan", system.read_email()) if x),
+                "actions": actions}
 
     def menu_items(self):
         item = pystray.MenuItem
-        headline, todo = core.STATES[self.state][1:]
-        account = "  ·  ".join(x for x in (self.plan and f"{self.plan} plan", system.read_email()) if x)
-        rows = [item(f"Claude limits: {headline}", None, enabled=False)]
-        if account:
-            rows.append(item(account, None, enabled=False))
-        if todo:
-            rows.append(item(todo, None, enabled=False))
-        action = {"signin": ("Sign in to Claude", lambda: self.run_fix(system.SIGNIN_ARGS)),
-                  "reconnect": ("Open Claude in terminal", lambda: self.run_fix(system.RECONNECT_ARGS)),
-                  "notinstalled": ("How to install Claude Code", lambda: webbrowser.open(INSTALL_PAGE))}.get(self.state)
-        if action:
-            rows.append(item(action[0], action[1]))
-        if self.data:
-            dim = self.stale()
+        v = self.view()
+        rows = [item(f"Claude limits: {v['headline']}", None, enabled=False)]
+        rows += [item(text, None, enabled=False) for text in (v["account"], v["todo"]) if text]
+        if panel and system.SYSTEM != "Windows":     # Linux trays cannot report clicks
+            rows.append(item("Show battery panel", lambda: self.ui.put(("show",))))
+        if v["limits"]:
             rows.append(pystray.Menu.SEPARATOR)
-            for key, title in (("five_hour", "Session"), ("seven_day", "Weekly ")):
-                part = self.data.get(key)
-                used = core.js_round(part["utilization"]) if part else None
-                rows += [item(line, None, enabled=False)
-                         for line in limit_lines(title, used, part and part.get("resets_at"), key, dim)]
-        signin_left = self.signin_until / 1000 - time.time() if self.signin_until else None
-        if signin_left is not None and 0 < signin_left < core.SIGNIN_WARN_DAYS * 86400:
-            rows.append(item(f"Sign-in runs out in {core.format_duration(signin_left)}. "
-                             "Open Claude Code before then to keep it.", None, enabled=False))
+            for title, info in v["limits"]:
+                rows += [item(line, None, enabled=False) for line in limit_lines(title.ljust(7), info)]
+        if v["signin_note"]:
+            rows.append(item(v["signin_note"], None, enabled=False))
         rows.append(pystray.Menu.SEPARATOR)
-        if self.state not in ("reconnect", "notinstalled"):     # those already show it, or can't
-            rows.append(item("Open Claude in terminal", lambda: self.run_fix(system.RECONNECT_ARGS)))
-        rows += [item("Refresh now", lambda: self.wake.set()),
-                 item("Open usage page in browser", lambda: webbrowser.open(USAGE_PAGE)),
-                 item("Quit", lambda: self.icon.stop())]
+        rows += [item(label, fn) for label, fn in v["actions"]]
         return rows
+
+    def quit(self):
+        self.icon.stop()
+        self.ui.put(("quit",))
 
     def run_fix(self, args):
         if not system.open_terminal(args) and args == system.SIGNIN_ARGS:
@@ -219,9 +262,43 @@ class Tray:
         # Check again a little later, once the sign-in or reconnect is done.
         threading.Timer(20, self.wake.set).start()
 
+    def watch_stop(self):
+        """install.py asks a running copy to quit by creating this file, so the
+        icon is removed properly (a killed process leaves a ghost icon on Windows)."""
+        stop = system.state_dir() / "stop"
+        stop.unlink(missing_ok=True)
+        while not stop.exists():
+            time.sleep(1)
+        stop.unlink(missing_ok=True)
+        log.info("stop requested by the installer")
+        self.quit()
+
     def run(self):
         threading.Thread(target=self.loop, daemon=True).start()
-        self.icon.run()     # must run on the main thread on macOS
+        threading.Thread(target=self.watch_stop, daemon=True).start()
+        if panel is None:
+            self.icon.run()     # must run on the main thread on macOS
+            return
+        root = tkinter.Tk()
+        root.withdraw()
+        board = panel.Panel(root)
+        self.icon.on_left_click = lambda: self.ui.put(("show",))
+        self.icon.run_detached()
+
+        def pump():
+            while not self.ui.empty():
+                req = self.ui.get()
+                if req[0] == "show":
+                    board.show(self.view(), *root.winfo_pointerxy())
+                elif req[0] == "refresh":
+                    board.refresh(self.view())
+                elif req[0] == "quit":
+                    root.destroy()
+                    return
+            root.after(100, pump)
+
+        pump()
+        root.mainloop()
 
 
 def setup_log():

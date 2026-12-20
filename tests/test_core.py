@@ -75,9 +75,10 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(core.new_levels(seen, "five_hour", 81, "r2"), [80])
 
     def test_bar(self):
-        self.assertEqual(core.bar(100), "■" * 10)
-        self.assertEqual(core.bar(62), "■" * 6 + "□" * 4)
-        self.assertEqual(core.bar(0), "□" * 10)
+        self.assertEqual(core.bar(100), "▰" * 10)
+        self.assertEqual(core.bar(62), "▰" * 6 + "▱" * 4)
+        self.assertEqual(core.bar(0), "▱" * 10)
+        self.assertEqual(core.bar(25), "▰" * 3 + "▱" * 7)   # 2.5 cells rounds up
 
 
 if __name__ == "__main__":

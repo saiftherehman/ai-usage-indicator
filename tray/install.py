@@ -10,11 +10,12 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SYSTEM = platform.system()
-FILES = ("usage_tray.py", "core.py", "system.py")
+FILES = ("usage_tray.py", "core.py", "system.py", "panel.py")
 NAME = "Usage Indicator for Claude Code"
 LABEL = "io.github.saiftherehman.claude-usage"     # macOS LaunchAgent label
 HOME = Path.home()
@@ -74,6 +75,18 @@ def stop_running():
     if SYSTEM == "Darwin":
         subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
     elif SYSTEM == "Windows":
+        # Ask it to quit itself first (see watch_stop in usage_tray.py); a killed
+        # process leaves a ghost icon in the notification area.
+        stop = Path(os.environ.get("LOCALAPPDATA", HOME / "AppData" / "Local")) / "claude-usage" / "stop"
+        if APP.exists():
+            stop.parent.mkdir(parents=True, exist_ok=True)
+            stop.touch()
+            for _ in range(10):
+                time.sleep(0.5)
+                if not stop.exists():   # the app removes it when it quits
+                    time.sleep(1)
+                    break
+        stop.unlink(missing_ok=True)
         subprocess.run(["powershell", "-NoProfile", "-Command",
                         "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "
                         f"('*' + {ps_quote(APP)} + '*') }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"],

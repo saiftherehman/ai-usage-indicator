@@ -149,6 +149,6 @@ def new_levels(seen, window, used, resets_at):
 
 
 def bar(left, cells=10):
-    """Text battery for menus that can only show text: ■■■■■■□□□□"""
-    full = round(max(0, min(100, left)) / (100 / cells))
-    return "■" * full + "□" * (cells - full)
+    """Text battery for menus that can only show text: ▰▰▰▰▰▰▱▱▱▱"""
+    full = js_round(max(0, min(100, left)) / (100 / cells))
+    return "▰" * full + "▱" * (cells - full)
