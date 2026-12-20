@@ -8,9 +8,13 @@ away.
 
 A small star changes colour with what is left of the current session. Click
 it and you get the session (5 hour) and weekly limits with a battery bar,
-when each one refills, and whether you are on track to last until then. The
-GNOME version draws real battery bars; tray menus can only show text, so the
-tray app uses `▰▰▰▰▰▱▱▱▱▱`.
+when each one refills, and whether you are on track to last until then.
+
+On Windows a left click on the star opens the same panel as on GNOME, with
+coloured battery bars. On other Linux desktops the tray menu has **Show
+battery panel**. On macOS, and on Linux without `python3-tk`, the tray app
+shows the same information as a text menu (`▰▰▰▰▰▱▱▱▱▱`), because tray menus
+there can only show text.
 
 **Unofficial.** This is a personal project, not made by or affiliated with
 Anthropic. It reads the usage numbers from the same endpoint the Claude
@@ -50,12 +54,12 @@ The indicator uses its login.
 | System | Version | Also needs | Tested |
 |---|---|---|---|
 | Linux, GNOME | GNOME Shell 45 to 50 | `gnome-terminal` or `ptyxis` for the sign-in button | Yes, Ubuntu 26.04, GNOME 50, Wayland |
-| Linux, KDE / XFCE / Cinnamon / MATE | Python 3.9+ with pip | A system tray, and `python3-gi` with AppIndicator for the best tray support | Tray app run on Ubuntu 26.04; these desktops not yet |
-| Windows | 10 or 11 | Python 3.9+ from python.org | Not yet |
+| Linux, KDE / XFCE / Cinnamon / MATE | Python 3.9+ with pip | A system tray; `python3-gi` with AppIndicator for the best tray support; `python3-tk` for the battery panel | Tray app run on Ubuntu 26.04 (text menu); these desktops not yet |
+| Windows | 10 or 11 | Python 3.9+ from python.org (includes the panel's tkinter) | Yes, Windows 10 2004 with Python 3.14: install, update, start at login, panel, menu, real numbers |
 | macOS | 12 or newer | Python 3.9+ (Apple's, or from python.org) | Not yet |
 
 Where the login is read from: `~/.claude/.credentials.json` on Linux and
-Windows, and the Keychain item `Claude Code-credentials` on macOS (the first
+Windows (a plain JSON file on both), and the Keychain item `Claude Code-credentials` on macOS (the first
 time, macOS may ask whether to allow this).
 
 ## Install
@@ -133,6 +137,16 @@ numbers are back.
 
 Errors from the extension show up in `journalctl --user -b /usr/bin/gnome-shell`.
 
+The tray app writes one line per check to `tray.log` (never the login
+itself), capped at 100 KB: `%LOCALAPPDATA%\claude-usage\tray.log` on
+Windows, `~/Library/Caches/claude-usage/tray.log` on macOS and
+`~/.cache/claude-usage/tray.log` on Linux. After a failed check it retries
+within a minute.
+
+On Windows, Claude Code's installer does not add itself to PATH. The tray
+app finds it in its default folder (`%USERPROFILE%\.local\bin`) anyway; to
+use `claude` in your own terminals, add that folder to your user PATH.
+
 ## Project layout
 
 ```text
@@ -143,14 +157,16 @@ claude-usage-indicator/
 │   ├── state.js         the logic with no GNOME parts (states, colours, pace)
 │   └── stylesheet.css   menu and battery styling
 ├── tray/                the tray app for Windows, macOS and other Linux desktops
-│   ├── usage_tray.py    tray icon, menu, checks, notifications
+│   ├── usage_tray.py    tray icon, menu, checks, notifications, log
+│   ├── panel.py         the battery panel (tkinter)
 │   ├── core.py          the same rules as state.js, in Python
 │   ├── system.py        per-OS parts: login, terminal, notifications
 │   ├── install.py       install, start at login, --remove
 │   └── requirements.txt pinned library versions
 ├── tests/
 │   ├── test_state.js    tests for state.js
-│   └── test_core.py     the same cases for core.py
+│   ├── test_core.py     the same cases for core.py
+│   └── test_system.py   finding Claude Code
 ├── install.sh           GNOME extension install
 ├── uninstall.sh
 ├── CHANGELOG.md
