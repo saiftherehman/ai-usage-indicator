@@ -5,6 +5,8 @@ The star's colour follows what is left of the current session; its menu
 shows the session and weekly limits, when they refill and whether they last.
 """
 import json
+import logging
+import logging.handlers
 import sys
 import threading
 import time
@@ -27,6 +29,9 @@ INSTALL_PAGE = "https://claude.com/claude-code"
 POLL_SECONDS = 300          # background check every 5 minutes
 RETRY_SECONDS = 60          # sooner after a failed check, e.g. no network yet at login
 HTTP_TIMEOUT = 20
+LOG_BYTES = 100_000          # tray.log is capped at this size (one old copy kept)
+log = logging.getLogger("claude-usage")
+
 COLORS = {"green": "#6fd36f", "blue": "#5aa9f0", "yellow": "#f2d84a",
           "orange": "#f08a30", "red": "#ff5a5a", "grey": "#8a8a8a"}
 
@@ -68,6 +73,18 @@ def limit_lines(title, used, resets_at, window, dim):
     return [f"{title}  {core.bar(left)}  {left}% left{old}", f"     {when[0].upper()}{when[1:]}, {verdict}"]
 
 
+class StarIcon(pystray.Icon):
+    """On Windows pystray opens the menu only on a right click; open it on a
+    left click too, as the other systems and the GNOME version do."""
+
+    def _on_notify(self, wparam, lparam):
+        if system.SYSTEM == "Windows":
+            from pystray._util import win32
+            if lparam == win32.WM_LBUTTONUP:
+                lparam = win32.WM_RBUTTONUP
+        super()._on_notify(wparam, lparam)
+
+
 class Tray:
     def __init__(self):
         self.state, self.data, self.fetched_at = "loading", None, 0
@@ -78,7 +95,7 @@ class Tray:
         except (OSError, ValueError):
             self.notified = {}
         self.wake = threading.Event()
-        self.icon = pystray.Icon("claude-usage", STARS["grey"], "Usage Indicator for Claude Code",
+        self.icon = StarIcon("claude-usage", STARS["grey"], "Usage Indicator for Claude Code",
                                  pystray.Menu(self.menu_items))
 
     # ------------------------------------------------------------ checking
@@ -92,6 +109,9 @@ class Tray:
         self.plan, self.signin_until = login.get("plan"), login.get("signin_until")
         if login["state"] != "ok":
             self.state = login["state"]
+            expires = (json.loads(system.read_login() or "{}").get("claudeAiOauth") or {}).get("expiresAt")
+            log.info("login %s (token expires in %s s by this clock)", self.state,
+                     round(expires / 1000 - time.time()) if expires else "unknown")
             return
         req = urllib.request.Request(USAGE_URL, headers={
             "Authorization": f"Bearer {login['token']}",
@@ -106,10 +126,13 @@ class Tray:
             self.announce()
         except urllib.error.HTTPError as e:
             self.state = core.http_state(e.code, False)
-        except (urllib.error.URLError, TimeoutError, OSError):
+            log.info("server answered HTTP %s", e.code)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
             self.state = "offline"
+            log.info("offline: %s", getattr(e, "reason", e))
         except ValueError:
             self.state = "server"
+            log.info("server sent something that is not JSON")
 
     def announce(self):
         """Notify once per level (80, 95, 100%) per limit window."""
@@ -129,8 +152,13 @@ class Tray:
 
     def loop(self):
         while True:
-            self.check()
-            self.refresh_view()
+            try:
+                self.check()
+                log.info("check done: %s", self.state)
+                self.refresh_view()
+            except Exception:   # keep checking even after an unexpected error
+                log.exception("check failed")
+                self.state = "server"
             failed = self.state in ("offline", "server", "loading")
             self.wake.wait(RETRY_SECONDS if failed else POLL_SECONDS)
             self.wake.clear()
@@ -177,8 +205,10 @@ class Tray:
         if signin_left is not None and 0 < signin_left < core.SIGNIN_WARN_DAYS * 86400:
             rows.append(item(f"Sign-in runs out in {core.format_duration(signin_left)}. "
                              "Open Claude Code before then to keep it.", None, enabled=False))
-        rows += [pystray.Menu.SEPARATOR,
-                 item("Refresh now", lambda: self.wake.set()),
+        rows.append(pystray.Menu.SEPARATOR)
+        if self.state not in ("reconnect", "notinstalled"):     # those already show it, or can't
+            rows.append(item("Open Claude in terminal", lambda: self.run_fix(system.RECONNECT_ARGS)))
+        rows += [item("Refresh now", lambda: self.wake.set()),
                  item("Open usage page in browser", lambda: webbrowser.open(USAGE_PAGE)),
                  item("Quit", lambda: self.icon.stop())]
         return rows
@@ -194,7 +224,18 @@ class Tray:
         self.icon.run()     # must run on the main thread on macOS
 
 
+def setup_log():
+    folder = system.state_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    handler = logging.handlers.RotatingFileHandler(folder / "tray.log", maxBytes=LOG_BYTES,
+                                                   backupCount=1, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+
+
 def main():
+    setup_log()
     if system.gnome_extension_on():
         sys.exit("The GNOME Shell version of this indicator is on; it already shows the usage. Not starting a second one.")
     Tray().run()
