@@ -25,6 +25,7 @@ USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 USAGE_PAGE = "https://claude.ai/settings/usage"
 INSTALL_PAGE = "https://claude.com/claude-code"
 POLL_SECONDS = 300          # background check every 5 minutes
+RETRY_SECONDS = 60          # sooner after a failed check, e.g. no network yet at login
 HTTP_TIMEOUT = 20
 COLORS = {"green": "#6fd36f", "blue": "#5aa9f0", "yellow": "#f2d84a",
           "orange": "#f08a30", "red": "#ff5a5a", "grey": "#8a8a8a"}
@@ -130,7 +131,8 @@ class Tray:
         while True:
             self.check()
             self.refresh_view()
-            self.wake.wait(POLL_SECONDS)
+            failed = self.state in ("offline", "server", "loading")
+            self.wake.wait(RETRY_SECONDS if failed else POLL_SECONDS)
             self.wake.clear()
 
     # ------------------------------------------------------------ view
