@@ -85,8 +85,8 @@ On Windows type `py install.py`. It copies the app and its two libraries
 (pystray and Pillow, pinned versions, prebuilt packages only) into its own
 folder, starts it at every login and starts it now. On Windows the star may
 first sit behind the `^` arrow next to the clock; drag it out to keep it in
-view. To remove it: `python3 install.py --remove`, then **Quit** in the
-star's menu.
+view. Running `install.py` again updates it in place (it stops the running
+copy first). To remove it: `python3 install.py --remove`.
 
 | System | App folder | Started at login by |
 |---|---|---|

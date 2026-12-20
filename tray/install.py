@@ -68,11 +68,23 @@ X-GNOME-Autostart-enabled=true
 """, encoding="utf-8")
 
 
+def stop_running():
+    """Stop a running copy, so its files can be replaced (Windows locks loaded
+    libraries) or deleted."""
+    if SYSTEM == "Darwin":
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+    elif SYSTEM == "Windows":
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "
+                        f"('*' + {ps_quote(APP)} + '*') }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"],
+                       capture_output=True)
+    else:
+        subprocess.run(["pkill", "-f", str(APP)], capture_output=True)
+
+
 def start():
     if SYSTEM == "Darwin":
-        uid = os.getuid()
-        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
-        run(["launchctl", "bootstrap", f"gui/{uid}", str(AUTOSTART)])
+        run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(AUTOSTART)])
     else:
         flags = {"creationflags": subprocess.DETACHED_PROCESS} if SYSTEM == "Windows" else {"start_new_session": True}
         subprocess.Popen([str(PYTHON), str(APP)], cwd=DEST, stdout=subprocess.DEVNULL,
@@ -86,7 +98,9 @@ def install():
         sys.exit(f"Python 3.9 or newer is needed; this is {platform.python_version()}.")
     if SYSTEM == "Windows" and not PYTHON.exists():
         sys.exit(f"pythonw.exe not found next to {sys.executable}. Install Python from python.org.")
+    stop_running()
     DEST.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(DEST / "lib", ignore_errors=True)   # a clean copy of the pinned versions
     for name in FILES:
         shutil.copy2(HERE / name, DEST / name)
     print("Installing the libraries (pystray, Pillow) into", DEST / "lib")
@@ -100,12 +114,11 @@ def install():
 
 
 def remove():
-    if SYSTEM == "Darwin":
-        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+    stop_running()
     if AUTOSTART.exists():
         AUTOSTART.unlink()
     shutil.rmtree(DEST, ignore_errors=True)
-    print("Removed. If the star is still showing, choose Quit in its menu. Your Claude Code login is not touched.")
+    print("Removed. Your Claude Code login is not touched.")
 
 
 if __name__ == "__main__":
