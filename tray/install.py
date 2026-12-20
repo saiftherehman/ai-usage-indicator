@@ -2,8 +2,9 @@
 every login and start it now. Windows, macOS and Linux desktops except GNOME
 (GNOME uses the extension: ../install.sh).
 
-    python3 install.py           install or update
-    python3 install.py --remove  stop starting it at login and delete it
+    python3 install.py           install, or update (stops the running copy first)
+    python3 install.py --remove  stop it, stop starting it at login, delete it
+                                 and its log and state files
 """
 import os
 import platform
@@ -33,6 +34,13 @@ else:
     PYTHON = Path(sys.executable)
     AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "autostart" / "claude-usage-indicator.desktop"
 APP = DEST / "usage_tray.py"
+# Log and notification state; the same folders as system.state_dir().
+if SYSTEM == "Windows":
+    STATE = Path(os.environ.get("LOCALAPPDATA", HOME / "AppData" / "Local")) / "claude-usage"
+elif SYSTEM == "Darwin":
+    STATE = HOME / "Library" / "Caches" / "claude-usage"
+else:
+    STATE = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "claude-usage"
 
 
 def run(cmd, **kw):
@@ -77,7 +85,7 @@ def stop_running():
     elif SYSTEM == "Windows":
         # Ask it to quit itself first (see watch_stop in usage_tray.py); a killed
         # process leaves a ghost icon in the notification area.
-        stop = Path(os.environ.get("LOCALAPPDATA", HOME / "AppData" / "Local")) / "claude-usage" / "stop"
+        stop = STATE / "stop"
         if APP.exists():
             stop.parent.mkdir(parents=True, exist_ok=True)
             stop.touch()
@@ -117,7 +125,8 @@ def install():
     for name in FILES:
         shutil.copy2(HERE / name, DEST / name)
     print("Installing the libraries (pystray, Pillow) into", DEST / "lib")
-    run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+    # --no-cache-dir: leave no downloaded packages behind in pip's cache
+    run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-cache-dir",
          "--only-binary", ":all:", "--upgrade", "--target", str(DEST / "lib"), "-r", str(HERE / "requirements.txt")])
     add_autostart()
     start()
@@ -131,6 +140,7 @@ def remove():
     if AUTOSTART.exists():
         AUTOSTART.unlink()
     shutil.rmtree(DEST, ignore_errors=True)
+    shutil.rmtree(STATE, ignore_errors=True)        # tray.log and notified.json
     print("Removed. Your Claude Code login is not touched.")
 
 

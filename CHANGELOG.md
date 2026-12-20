@@ -15,6 +15,8 @@
   missing left-click menu.
 - `tray.log` with one line per check; a failed check is retried after a
   minute.
+- `install.py --remove` also deletes the log and state folder, and pip
+  installs without a download cache, so removing leaves nothing behind.
 
 ## 3 (2026-12-19)
 

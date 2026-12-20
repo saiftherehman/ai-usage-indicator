@@ -1,8 +1,10 @@
 """Usage Indicator for Claude Code: a tray icon for Windows, macOS and Linux
 desktops other than GNOME (GNOME has its own extension in this repo).
 
-The star's colour follows what is left of the current session; its menu
-shows the session and weekly limits, when they refill and whether they last.
+The star's colour follows what is left of the current session. Its menu, and
+the battery panel (panel.py) where tkinter is available, show the session and
+weekly limits, when they refill and whether they last. Each check is logged
+to tray.log in the state folder (system.state_dir()).
 """
 import json
 import logging

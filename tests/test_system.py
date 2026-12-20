@@ -29,5 +29,12 @@ class ClaudePathTest(unittest.TestCase):
             self.assertFalse(system.open_terminal(system.SIGNIN_ARGS))
 
 
+class InstallerTest(unittest.TestCase):
+    def test_installer_and_app_use_the_same_state_folder(self):
+        # install.py --remove deletes this folder, so it must be the app's one.
+        import install
+        self.assertEqual(install.STATE, system.state_dir())
+
+
 if __name__ == "__main__":
     unittest.main()

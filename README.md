@@ -2,9 +2,9 @@
 
 Shows how much of your Claude Code limits is left, right in the top bar or
 tray. On GNOME it is a Shell extension; on Windows, macOS and other Linux
-desktops (KDE, XFCE, Cinnamon, MATE) it is a small tray app. I kept opening the usage page in the browser to
-see whether a long session would last, so this puts the numbers one click
-away.
+desktops (KDE, XFCE, Cinnamon, MATE) it is a small tray app. I kept opening
+the usage page in the browser to see whether a long session would last, so
+this puts the numbers one click away.
 
 A small star changes colour with what is left of the current session. Click
 it and you get the session (5 hour) and weekly limits with a battery bar,
@@ -33,14 +33,15 @@ updated.
 | red | Signed out, or a limit is used up |
 | grey | Numbers are old (over 15 minutes), offline, or it needs a reconnect |
 
-The menu also has:
+The menu (or the battery panel) shows:
 
 - **Session and Weekly**, each with a battery bar, "% left", when it refills,
   and a pace line: "Lasts till then", or "Runs out 1h 20m early" if you keep
   going at the current rate.
 - Your plan and account email, read from Claude Code's own files.
-- **Refresh now**, **Open usage page in browser**, and **Open Claude in
-  terminal** for a quick reconnect.
+- **Star colours**: the table above, with the current colour in bold.
+- **Open Claude in terminal**, **Refresh now** and **Open usage page in
+  browser**. The tray app also has **Quit**.
 - A warning when the sign-in will run out within 5 days.
 
 It sends a desktop notification when either limit passes 80%, 95% and 100%,
@@ -59,8 +60,9 @@ The indicator uses its login.
 | macOS | 12 or newer | Python 3.9+ (Apple's, or from python.org) | Not yet |
 
 Where the login is read from: `~/.claude/.credentials.json` on Linux and
-Windows (a plain JSON file on both), and the Keychain item `Claude Code-credentials` on macOS (the first
-time, macOS may ask whether to allow this).
+Windows (a plain JSON file on both), and the Keychain item
+`Claude Code-credentials` on macOS (the first time, macOS may ask whether to
+allow this).
 
 ## Install
 
@@ -89,8 +91,9 @@ On Windows type `py install.py`. It copies the app and its two libraries
 (pystray and Pillow, pinned versions, prebuilt packages only) into its own
 folder, starts it at every login and starts it now. On Windows the star may
 first sit behind the `^` arrow next to the clock; drag it out to keep it in
-view. Running `install.py` again updates it in place (it stops the running
-copy first). To remove it: `python3 install.py --remove`.
+view. To remove it: `python3 install.py --remove`. That stops it and deletes
+the app, its libraries, its log and its state; pip keeps no download cache
+of it either.
 
 | System | App folder | Started at login by |
 |---|---|---|
@@ -98,42 +101,46 @@ copy first). To remove it: `python3 install.py --remove`.
 | macOS | `~/Library/Application Support/claude-usage-indicator` | `~/Library/LaunchAgents/io.github.saiftherehman.claude-usage.plist` |
 | Linux | `~/.local/share/claude-usage-indicator` | `~/.config/autostart/claude-usage-indicator.desktop` |
 
-Running either installer again updates it. On GNOME the tray installer
-refuses and points to the extension, and the tray app does not start while
-the extension is on, so you never get two stars. Your Claude Code login is
-never touched by installing or removing.
+Running either installer again updates it in place; the tray installer stops
+the running copy first. On GNOME the tray installer refuses and points to the
+extension, and the tray app does not start while the extension is on, so you
+never get two stars. Your Claude Code login is never touched by installing
+or removing.
 
 ## How it works, and what it reads
 
-Every 5 minutes, and when you open the menu if the numbers are over a
-minute old:
+Every 5 minutes (the GNOME version also when you open the menu and the
+numbers are over a minute old; the tray app also a minute after a failed
+check):
 
-1. It reads `~/.claude/.credentials.json`, the login file Claude Code keeps.
-   If the login is missing or has run out, it says so and offers the sign-in
-   button instead of calling the server.
+1. It reads the login Claude Code keeps (see above). If the login is missing
+   or has run out, it says so and offers the sign-in button instead of
+   calling the server.
 2. It sends one HTTPS request to `https://api.anthropic.com/api/oauth/usage`
    with that login, and shows the session and weekly numbers it gets back.
 
 The login is only read, never changed, copied or logged, and it is only sent
 to `api.anthropic.com`. Nothing else leaves the computer. The plan and email
-in the menu come from `~/.claude.json`. Which notifications were already
-shown is kept in `~/.cache/claude-usage/notified.json`.
+come from `~/.claude.json`. Which notifications were already shown is kept
+in `notified.json`, next to the tray app's log (folders under
+Troubleshooting); the GNOME version uses `~/.cache/claude-usage/`.
 
 Claude Code renews its short-lived token only while it runs. If you have not
-used it for a while, the indicator shows **Open Claude** in the top bar:
-click it, choose **Open Claude in terminal**, and close that window once the
-numbers are back.
+used it for a while, the indicator asks you to reconnect (**Open Claude** in
+the GNOME top bar, a grey star in the tray): open the menu, choose **Open
+Claude in terminal**, and close that window once the numbers are back.
 
 ## Troubleshooting
 
-| Top bar shows | What to do |
+| The indicator says | What to do |
 |---|---|
-| **Sign in** | Click it, then **Sign in to Claude**. A terminal opens and starts `claude auth login`; finish the sign-in in the browser it opens |
-| **Open Claude** | Click it, then **Open Claude in terminal**. Close the window when the numbers return |
+| **Sign in** (red star) | Open the menu, then **Sign in to Claude**. A terminal opens and starts `claude auth login`; finish the sign-in in the browser it opens |
+| **Open Claude** / needs a reconnect | Open the menu, then **Open Claude in terminal**. Close the window when the numbers return |
 | **Offline** | Nothing. It updates by itself when the connection is back |
 | **Not installed** | Install Claude Code, then sign in |
-| Grey star, numbers present | The last check is old or the server did not answer. It retries every 5 minutes, or use **Refresh now** |
-| Nothing at all after installing | Log out and back in, then check it is on: `gnome-extensions info claude-usage@saiftherehman.github.io` |
+| Grey star, numbers present | The last check is old or the server did not answer. It retries by itself, or use **Refresh now** |
+| GNOME: nothing at all after installing | Log out and back in, then check it is on: `gnome-extensions info claude-usage@saiftherehman.github.io` |
+| Tray app: no star after installing | On Windows look behind the `^` arrow next to the clock. Otherwise check `tray.log` (below) |
 
 Errors from the extension show up in `journalctl --user -b /usr/bin/gnome-shell`.
 
@@ -180,8 +187,10 @@ claude-usage-indicator/
 | Refresh interval | `POLL_SECONDS` in `extension.js` and `tray/usage_tray.py` |
 | When numbers count as old | `STALE_SECONDS` in `state.js` and `tray/core.py` (keep them the same) |
 | Notification levels | `NOTIFY_LEVELS` in `state.js` and `tray/core.py` |
-| Star colour thresholds | `leftTone` in `state.js` |
-| Colours and sizes in the menu | `stylesheet.css` (the battery cell width must match `CELL_WIDTH` in `extension.js`) |
+| Star colour thresholds | `leftTone` in `state.js` and `left_tone` in `tray/core.py` |
+| Retry after a failed check (tray app) | `RETRY_SECONDS` in `tray/usage_tray.py` |
+| Colours and sizes, GNOME | `stylesheet.css` (the battery cell width must match `CELL_WIDTH` in `extension.js`) |
+| Colours and sizes, tray app | `COLORS` in `tray/usage_tray.py` (the star), `TONES` and `CELL_W` in `tray/panel.py` |
 
 ## Tests
 
@@ -190,10 +199,12 @@ gjs -m tests/test_state.js            # GNOME extension logic
 python3 -m unittest discover tests    # tray app logic
 ```
 
-`gjs` comes with GNOME. Both test files check the same cases (reading the
-login, server answers, colours, pace, notification levels), so the two
-versions follow the same rules. The parts that draw the menus are checked by
-hand.
+`gjs` comes with GNOME. `test_state.js` and `test_core.py` check the same
+cases (reading the login, server answers, colours, pace, notification
+levels, the star colour guide), so the two versions follow the same rules;
+`test_system.py` covers finding Claude Code when it is not on PATH. The
+parts that draw the menus and the panel are checked by hand, on GNOME and on
+Windows.
 
 ## License
 
