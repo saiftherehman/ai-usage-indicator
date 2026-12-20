@@ -36,6 +36,7 @@ eq('summary', S.usageSummary({five_hour: {utilization: 40.4}, seven_day: {utiliz
     {sUsed: 40, wUsed: 71, worst: 71, blocking: null});
 eq('weekly full blocks first', S.usageSummary({five_hour: {utilization: 100, resets_at: 'a'}, seven_day: {utilization: 100, resets_at: 'b'}}).blocking,
     {name: 'Weekly', resetsAt: 'b'});
+eq('halves round up', S.usageSummary({five_hour: {utilization: 40.5}}).sUsed, 41);
 eq('empty data', S.usageSummary(null), {sUsed: null, wUsed: null, worst: 0, blocking: null});
 
 // formatDuration and severity

@@ -1,0 +1,14 @@
+# Exact versions, checked on PyPI 2026-12-19. install.py passes --only-binary,
+# so every line needs a prebuilt wheel for its Python and system.
+pystray==0.19.5
+six==1.17.0
+pillow==13.0.0; python_version >= "3.11"
+pillow==12.3.0; python_version == "3.10"
+pillow==11.3.0; python_version < "3.10"
+python-xlib==0.33; sys_platform == "linux"
+pyobjc-core==13.1; sys_platform == "darwin" and python_version >= "3.11"
+pyobjc-framework-Cocoa==13.1; sys_platform == "darwin" and python_version >= "3.11"
+pyobjc-framework-Quartz==13.1; sys_platform == "darwin" and python_version >= "3.11"
+pyobjc-core==11.1; sys_platform == "darwin" and python_version < "3.11"
+pyobjc-framework-Cocoa==11.1; sys_platform == "darwin" and python_version < "3.11"
+pyobjc-framework-Quartz==11.1; sys_platform == "darwin" and python_version < "3.11"
