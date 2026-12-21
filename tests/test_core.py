@@ -4,14 +4,17 @@ Run: python3 -m unittest discover tests"""
 import base64
 import json
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tray"))
 import core  # noqa: E402
-from providers import BY_ID, jwt_claims, window_title  # noqa: E402
+from providers import BY_ID, PROVIDERS, jwt_claims, window_title  # noqa: E402
 
 NOW = datetime(2026, 1, 10, 12, tzinfo=timezone.utc).timestamp() * 1000
 
@@ -46,16 +49,16 @@ def reading(*used):
 
 class CoreTest(unittest.TestCase):
     def test_http_state(self):
-        self.assertEqual(core.http_state(200, False), "ok")
-        self.assertEqual(core.http_state(401, False), "signin")
-        self.assertEqual(core.http_state(403, True), "reconnect")
-        self.assertEqual(core.http_state(500, False), "server")
+        self.assertEqual(core.http_state(200), "ok")
+        self.assertEqual(core.http_state(401), "signin")
+        self.assertEqual(core.http_state(403), "signin")
+        self.assertEqual(core.http_state(500), "server")
 
     def test_usage_summary(self):
-        self.assertEqual(core.usage_summary(reading(40.4, 70.6)), (40, 71, None))
-        self.assertEqual(core.usage_summary(reading(100, 100))[2], ("W1", "r1"))
+        self.assertEqual(core.usage_summary(reading(40.4, 70.6)), (40, None))
+        self.assertEqual(core.usage_summary(reading(100, 100))[1], ("W1", "r1"))
         self.assertEqual(core.usage_summary(reading(40.5))[0], 41)    # like Math.round
-        self.assertEqual(core.usage_summary(None), (None, 0, None))
+        self.assertEqual(core.usage_summary(None), (None, None))
 
     def test_state_text_and_shown(self):
         self.assertEqual(core.state_text("signin", "Codex")[1], "Signed out of Codex")
@@ -74,10 +77,10 @@ class CoreTest(unittest.TestCase):
     def test_tones(self):
         self.assertEqual([core.left_tone(x) for x in (100, 75, 51, 26, 1, 0)],
                          ["green", "blue", "blue", "yellow", "orange", "red"])
-        self.assertEqual(core.star_tone("signin", None, False), "red")
-        self.assertEqual(core.star_tone("ok", reading(10), True), "grey")
-        self.assertEqual(core.star_tone("ok", reading(30, 90), False), "blue")
-        self.assertEqual(core.star_tone("ok", reading(30, 100), False), "red")
+        self.assertEqual(core.mark_tone("signin", None, False), "red")
+        self.assertEqual(core.mark_tone("ok", reading(10), True), "grey")
+        self.assertEqual(core.mark_tone("ok", reading(30, 90), False), "blue")
+        self.assertEqual(core.mark_tone("ok", reading(30, 100), False), "red")
 
     def test_pace(self):
         w = 5 * 3600
@@ -209,12 +212,32 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(datetime.fromisoformat(r["windows"][0]["resets_at"]), datetime(2026, 2, 1, tzinfo=timezone.utc))
 
 
+@unittest.skipUnless(shutil.which("gjs"), "needs gjs (comes with GNOME) to read providers.js")
+class ProviderParityTest(unittest.TestCase):
+    """providers.js and providers.py describe the same tools the same way."""
+
+    def test_same_tools(self):
+        ext = Path(__file__).resolve().parent.parent / "ai-usage@saiftherehman.github.io" / "providers.js"
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+            f.write(f"import {{PROVIDERS}} from '{ext.as_uri()}';\n"
+                    "print(JSON.stringify(PROVIDERS.map(p => [p.id, p.name, p.tag, p.commands, p.signin,"
+                    " !!p.needsLogin, p.installPage, p.usagePage])));\n")
+        try:
+            out = subprocess.run(["gjs", "-m", f.name], capture_output=True, text=True, timeout=30, check=True).stdout
+        finally:
+            Path(f.name).unlink()
+        js = json.loads(out)
+        py = [[p.id, p.name, p.tag, list(p.commands), list(p.signin), p.needs_login, p.install_page, p.usage_page]
+              for p in PROVIDERS]
+        self.assertEqual(js, py)
+
+
 class GuideTest(unittest.TestCase):
-    def test_star_guide_matches_gnome_extension(self):
+    def test_mark_guide_matches_gnome_extension(self):
         js = (Path(__file__).resolve().parent.parent / "ai-usage@saiftherehman.github.io" / "state.js").read_text()
-        block = js[js.index("STAR_GUIDE = ["):js.index("];", js.index("STAR_GUIDE = ["))]
+        block = js[js.index("MARK_GUIDE = ["):js.index("];", js.index("MARK_GUIDE = ["))]
         pairs = tuple(re.findall(r"\['(\w+)', '([^']+)'\]", block))
-        self.assertEqual(pairs, core.STAR_GUIDE)
+        self.assertEqual(pairs, core.MARK_GUIDE)
 
 
 if __name__ == "__main__":

@@ -38,16 +38,16 @@ function fakeIo(replies, extra = {}) {
 
 // ---------------------------------------------------------------- state.js
 
-eq('http 200', S.httpState(200, false), 'ok');
-eq('http 401 fresh token', S.httpState(401, false), 'signin');
-eq('http 403 expired token', S.httpState(403, true), 'reconnect');
-eq('http 500', S.httpState(500, false), 'server');
+eq('http 200', S.httpState(200), 'ok');
+eq('http 401', S.httpState(401), 'signin');
+eq('http 403', S.httpState(403), 'signin');
+eq('http 500', S.httpState(500), 'server');
 
 const reading = (...used) => ({windows: used.map((u, i) => ({key: `w${i}`, title: `W${i}`, seconds: (i + 1) * 100, used: u, resetsAt: `r${i}`}))});
-eq('summary', S.usageSummary(reading(40.4, 70.6)), {first: 40, worst: 71, blocking: null});
+eq('summary', S.usageSummary(reading(40.4, 70.6)), {first: 40, blocking: null});
 eq('longest full window blocks', S.usageSummary(reading(100, 100)).blocking, {name: 'W1', resetsAt: 'r1', seconds: 200});
 eq('halves round up', S.usageSummary(reading(40.5)).first, 41);
-eq('empty reading', S.usageSummary(null), {first: null, worst: 0, blocking: null});
+eq('empty reading', S.usageSummary(null), {first: null, blocking: null});
 
 eq('state text', S.stateText('signin', 'Codex').headline, 'Signed out of Codex');
 eq('shown when installed', S.isShown(byId.claude, true, false, 'signin'), true);
@@ -60,13 +60,12 @@ eq('minutes', S.formatDuration(59 * 60), '59m');
 eq('hours', S.formatDuration(3 * 3600 + 5 * 60), '3h 5m');
 eq('days', S.formatDuration(2 * 86400 + 4 * 3600), '2d 4h');
 eq('negative', S.formatDuration(-5), '0m');
-eq('severity', [S.severity(69), S.severity(70), S.severity(90)], ['ok', 'warn', 'crit']);
 
 eq('tones', [100, 75, 51, 26, 1, 0].map(S.leftTone), ['green', 'blue', 'blue', 'yellow', 'orange', 'red']);
-eq('star signed out', S.starTone('signin', null, false), 'red');
-eq('star stale', S.starTone('ok', reading(10), true), 'grey');
-eq('star from first window', S.starTone('ok', reading(30, 90), false), 'blue');
-eq('star full', S.starTone('ok', reading(30, 100), false), 'red');
+eq('mark signed out', S.markTone('signin', null, false), 'red');
+eq('mark stale', S.markTone('ok', reading(10), true), 'grey');
+eq('mark from first window', S.markTone('ok', reading(30, 90), false), 'blue');
+eq('mark full', S.markTone('ok', reading(30, 100), false), 'red');
 
 const W = 5 * 3600;
 const half = new Date(NOW + W / 2 * 1000).toISOString();

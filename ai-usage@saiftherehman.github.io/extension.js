@@ -12,9 +12,9 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {
-    STALE_SECONDS, SIGNIN_WARN_DAYS, NONE_FOUND, STAR_GUIDE,
+    STALE_SECONDS, SIGNIN_WARN_DAYS, NONE_FOUND, MARK_GUIDE,
     stateText, isShown, httpState, usageSummary, roundUsed, formatDuration,
-    secondsUntil, starTone, leftTone, pace, newLevels,
+    secondsUntil, markTone, leftTone, pace, newLevels,
 } from './state.js';
 import {PROVIDERS} from './providers.js';
 
@@ -67,6 +67,17 @@ function isOfflineError(e) {
 }
 
 const isCancelled = e => e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED);
+
+// A vertical box. GNOME 48 added St.BoxLayout's `orientation` and deprecated
+// `vertical`; GNOME 45 to 47 only have `vertical`.
+function vbox(params) {
+    const box = new St.BoxLayout(params);
+    if ('orientation' in box)
+        box.orientation = Clutter.Orientation.VERTICAL;
+    else
+        box.vertical = true;
+    return box;
+}
 
 function firstCommand(provider) {
     for (const name of provider.commands) {
@@ -227,7 +238,7 @@ class UsageRow extends PopupMenu.PopupBaseMenuItem {
     _init(title, windowSecs) {
         super._init({reactive: false, can_focus: false});
         this._windowSecs = windowSecs;
-        const box = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'cu-section', x_expand: true});
+        const box = vbox({style_class: 'cu-section', x_expand: true});
 
         const top = new St.BoxLayout({x_expand: true, style_class: 'cu-row'});
         top.add_child(new St.Label({text: title, style_class: 'cu-title cu-name', y_align: Clutter.ActorAlign.CENTER}));
@@ -328,7 +339,7 @@ class ToolItem extends PopupMenu.PopupSubMenuMenuItem {
 
         // "What's wrong / what to do" box, only shown when something needs attention.
         this._banner = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        this._bannerBox = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'cu-banner', x_expand: true});
+        this._bannerBox = vbox({style_class: 'cu-banner', x_expand: true});
         this._bannerHead = new St.Label({text: '', style_class: 'cu-banner-head'});
         this._bannerTodo = wrap(new St.Label({text: '', style_class: 'cu-banner-todo'}));
         this._bannerBox.add_child(this._bannerHead);
@@ -530,7 +541,7 @@ class UsageIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         this._none = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        const noneBox = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'cu-banner cu-banner-dim', x_expand: true});
+        const noneBox = vbox({style_class: 'cu-banner cu-banner-dim', x_expand: true});
         noneBox.add_child(new St.Label({text: NONE_FOUND.headline, style_class: 'cu-banner-head'}));
         noneBox.add_child(wrap(new St.Label({text: NONE_FOUND.todo, style_class: 'cu-banner-todo'})));
         this._none.add_child(noneBox);
@@ -550,7 +561,7 @@ class UsageIndicator extends PanelMenu.Button {
         const guide = new PopupMenu.PopupSubMenuMenuItem('Mark colours');
         guide.label.style_class = 'cu-sub';
         this._guideRows = {};
-        for (const [tone, text] of STAR_GUIDE) {
+        for (const [tone, text] of MARK_GUIDE) {
             const row = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
             row.add_child(new St.Label({text: STAR, style_class: `cu-star cu-star-${tone}`, y_align: Clutter.ActorAlign.CENTER}));
             const label = new St.Label({text, style_class: 'cu-guide', y_align: Clutter.ActorAlign.CENTER});
@@ -622,7 +633,7 @@ class UsageIndicator extends PanelMenu.Button {
                 return;
             }
             const res = await tool.p.fetch(login, this._io);
-            state = res.status ? httpState(res.status, false) : 'server';
+            state = res.status ? httpState(res.status) : 'server';
             if (state === 'server') {
                 tool.detail = res.status === 429 ? 'Too many checks, waiting a bit.'
                     : res.status ? `Server answered with code ${res.status}.` : res.error ?? '';
@@ -660,7 +671,7 @@ class UsageIndicator extends PanelMenu.Button {
         const name = tool.p.name;
         if (before !== after && ['signin', 'reconnect'].includes(after)) {
             const info = stateText(after, name);
-            this._notify(`${name}: ${info.headline}`, info.todo);
+            this._notify(info.headline.includes(name) ? info.headline : `${name}: ${info.headline}`, info.todo);
         }
 
         const wasBroken = ['signin', 'reconnect'].includes(before);
@@ -671,7 +682,7 @@ class UsageIndicator extends PanelMenu.Button {
         }
 
         if (before === 'limit' && after === 'ok')
-            this._notify(`${name} is available again`, 'Your usage limit has reset.');
+            this._notify(`${name} is available again`, 'Your usage limit has refilled.');
 
         if (!tool.reading || (after !== 'ok' && after !== 'limit')) return;
         let changed = false;
@@ -717,7 +728,7 @@ class UsageIndicator extends PanelMenu.Button {
         for (const tool of this._tools) {
             const age = tool.fetchedAt ? now / 1000 - tool.fetchedAt : Infinity;
             const stale = !!tool.reading && (age > STALE_SECONDS || ['offline', 'server', 'reconnect'].includes(tool.state));
-            const tone = starTone(tool.state, tool.reading, stale);
+            const tone = markTone(tool.state, tool.reading, stale);
             tool.box.visible = tool.item.visible = tool.shown;
             tool.tag.visible = shown.length > 1;
             if (!tool.shown) continue;

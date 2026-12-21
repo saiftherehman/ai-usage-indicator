@@ -1,7 +1,6 @@
-"""The indicator's rules with no tray or OS parts, so they can be tested alone.
-
-Same behaviour as state.js in the GNOME extension; tests/test_core.py checks
-the same cases as tests/test_state.js.
+"""The indicator's rules for any tool, with no tray or OS parts, so they can be
+tested alone. Same behaviour as state.js in the GNOME extension;
+tests/test_core.py checks the same cases as tests/test_state.js.
 """
 from datetime import datetime
 
@@ -14,7 +13,7 @@ MIN_PACE_SECONDS = 10 * 60     # too little history before this to guess a pace
 # {name} is the tool's name.
 STATES = {
     "ok":        (None, "Connected", ""),
-    "limit":     (None, "Limit reached", "Wait for the reset time below, or use extra usage if it is on."),
+    "limit":     (None, "Limit reached", "Wait for the reset time below, or use extra usage or credits if your plan has them."),
     "signin":    ("Sign in", "Signed out of {name}", 'Choose "Sign in to {name}" and finish the sign-in in your browser.'),
     "reconnect": ("Reconnect", "Needs a quick reconnect", 'Choose "Open {name} in terminal". It reconnects in a few seconds, then you can close that window.'),
     "offline":   ("Offline", "No internet connection", "Numbers are from the last check. It updates by itself when the internet is back."),
@@ -40,11 +39,12 @@ def is_shown(provider, installed, login_found, login_state):
     return login_found if provider.needs_login else installed or login_found
 
 
-def http_state(status, token_expired):
+def http_state(status):
+    """A refused login means signed out: an expired one is caught before asking."""
     if status == 200:
         return "ok"
     if status in (401, 403):
-        return "reconnect" if token_expired else "signin"
+        return "signin"
     return "server"
 
 
@@ -58,14 +58,13 @@ def round_used(used):
 
 
 def usage_summary(reading):
-    """The first window's used %, the highest of all, and the full window that
-    refills last (the one actually blocking): (first, worst, (title, resets_at) or None)."""
+    """The first window's used %, and the full window that refills last (the
+    one actually blocking): (first, (title, resets_at) or None)."""
     windows = [w for w in (reading or {}).get("windows", []) if round_used(w["used"]) is not None]
     first = round_used(windows[0]["used"]) if windows else None
-    worst = max([0] + [round_used(w["used"]) for w in windows])
     full = [w for w in windows if round_used(w["used"]) >= 100]
     blocking = max(full, key=lambda w: w["seconds"] or 0) if full else None
-    return first, worst, blocking and (blocking["title"], blocking["resets_at"])
+    return first, blocking and (blocking["title"], blocking["resets_at"])
 
 
 def format_duration(secs):
@@ -88,7 +87,7 @@ def seconds_until(iso, now_ms):
 
 
 def left_tone(left):
-    """Colour for a given "% left", used for the star and the bars."""
+    """Colour for a given "% left", used for the marks and the bars."""
     if left > 75:
         return "green"
     if left > 50:
@@ -100,8 +99,8 @@ def left_tone(left):
     return "red"
 
 
-# What each star colour means, as in state.js; the menu and panel show it.
-STAR_GUIDE = (
+# What each mark colour means, as in state.js; the menu and panel show it.
+MARK_GUIDE = (
     ("green", "More than 75% of the main limit left"),
     ("blue", "More than 50% left"),
     ("yellow", "More than 25% left"),
@@ -111,13 +110,13 @@ STAR_GUIDE = (
 )
 
 
-def star_tone(state, reading, stale):
+def mark_tone(state, reading, stale):
     """Colour of a tool's mark, from its first window's "% left"."""
     if state == "signin":
         return "red"
     if not reading or stale:
         return "grey"
-    first, _, blocking = usage_summary(reading)
+    first, blocking = usage_summary(reading)
     if blocking:
         return "red"
     if first is None:

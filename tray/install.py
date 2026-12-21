@@ -1,6 +1,7 @@
-"""Install the tray app for this user: copy it, add its libraries, start it at
-every login and start it now. Windows, macOS and Linux desktops except GNOME
-(GNOME uses the extension: ../install.sh).
+"""Install the tray app for this user with Python: copy it, add its libraries,
+start it at every login and start it now. macOS and Linux desktops except
+GNOME (GNOME uses the extension: ../install.sh). On Windows the .exe from the
+releases page (build_exe.py) needs no Python; this works there too.
 
     python3 install.py           install, or update (stops the running copy first)
     python3 install.py --remove  stop it, stop starting it at login, delete it

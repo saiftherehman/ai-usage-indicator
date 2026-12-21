@@ -39,6 +39,17 @@ AI Usage Indicator: more than Claude.
 - **Open ... in terminal** is always in each tool's menu when the tool is
   installed, not only when it needs a reconnect; it moves up next to the
   warning when a sign-in or reconnect is needed.
+- Fixed: the GNOME extension used `St.BoxLayout`'s `orientation`, which
+  GNOME 45 to 47 do not have, so it could not build its menu there.
+- The tray app now also notifies when a tool is signed out, needs a
+  reconnect, is connected again or has a used-up limit refilled, as the
+  GNOME version does, and shows how old stale numbers are.
+- Notification titles no longer repeat the tool's name ("Signed out of
+  Claude", not "Claude: Signed out of Claude").
+- "Limit reached" advice is no longer Claude-specific.
+- `uninstall.sh` also removes a Claude-only version left for later removal.
+- A test checks that `providers.js` and `tray/providers.py` describe the
+  same tools; unused code removed.
 
 - Tray app for Windows, macOS and Linux desktops other than GNOME
   (`tray/`), with its own installer that starts it at login. Same rules as

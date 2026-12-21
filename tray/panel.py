@@ -3,7 +3,7 @@ real coloured battery bars. Opened from the tray icon; closes on Esc or when
 it loses focus. Built with tkinter, which comes with Python."""
 import tkinter as tk
 
-from core import NONE_FOUND, STAR_GUIDE
+from core import MARK_GUIDE, NONE_FOUND
 
 BG, FG, SUB, HEADER, LINE = "#2b2b2b", "#eeeeee", "#aaaaaa", "#e8a084", "#444444"
 TONES = {"green": "#6fd36f", "blue": "#5aa9f0", "yellow": "#f2d84a", "orange": "#f08a30",
@@ -159,7 +159,7 @@ class Panel:
         head.bind("<Button-1>", lambda e: self._toggle_guide())
         if not self.guide_open:
             return
-        for tone, text in STAR_GUIDE:
+        for tone, text in MARK_GUIDE:
             row = tk.Frame(w, bg=BG)
             row.pack(fill="x", padx=24)
             tk.Label(row, text="\u2731", font=f["text"], fg=TONES[tone], bg=BG).pack(side="left")

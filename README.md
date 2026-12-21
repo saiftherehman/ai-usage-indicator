@@ -49,18 +49,21 @@ needs, such as **Reconnect**). Open a row and you get:
   line: "Lasts till then", or "Runs out 1h 20m early" at the current rate.
   Antigravity's model groups and Gemini CLI's models get a small heading.
 - Plan and account email, from the tool's own files.
-- What is wrong and what to do, with a **Sign in** or **Open ... in
-  terminal** button when needed.
+- What is wrong and what to do, with **Sign in to ...** or **Open ... in
+  terminal** right under it when that is the fix.
 - Extra lines a tool gives: Claude's weekly use by product and extra usage,
   Codex's credits.
-- **Open ... usage page** where the tool has one.
+- **Open ... in terminal** (whenever the tool is installed; opening it also
+  renews the tool's login) and **Open ... usage page** where the tool has
+  one.
 
 Below the tools: **Mark colours** (the table above, with the colours showing
 now in bold) and **Refresh now**. The tray app also has **Quit**.
 
 It sends a desktop notification when a limit passes 80%, 95% and 100%, once
-per level per limit window, and when a tool gets signed out or needs a
-reconnect.
+per level per limit window; when a tool gets signed out or needs a
+reconnect, and when it is connected again; and when a used-up limit has
+refilled.
 
 ## What you need
 
@@ -69,9 +72,9 @@ limits. The indicator only reads their logins.
 
 | System | Version | Also needs | Tested |
 |---|---|---|---|
-| Linux, GNOME | GNOME Shell 45 to 50 | `gnome-terminal` or `ptyxis` for the sign-in button | Yes, Ubuntu 26.04, GNOME 50, Wayland |
+| Linux, GNOME | GNOME Shell 45 to 50 | `gnome-terminal` or `ptyxis` for the sign-in button | GNOME 50 on Ubuntu 26.04 (Wayland); 45 to 49 not yet |
 | Linux, KDE / XFCE / Cinnamon / MATE | Python 3.9+ with pip | A system tray; `python3-gi` with AppIndicator for the best tray support; `python3-tk` for the battery panel | Tray app run on Ubuntu 26.04 (text menu); these desktops not yet |
-| Windows | 10 or 11 | Nothing for the .exe; Python 3.9+ from python.org for `install.py` | Yes, Windows 10 2004: the .exe's setup, start, single copy and removal; Claude numbers. Other tools not yet |
+| Windows | 10 or 11 | Nothing for the .exe; Python 3.9+ from python.org for `install.py` | Windows 10 2004: the .exe's setup, update, start, single copy and removal; Claude numbers. Windows 11 and other tools not yet |
 | macOS | 12 or newer | Python 3.9+ (Apple's, or from python.org) | Not yet |
 
 ## Provider notes
@@ -187,9 +190,12 @@ or removing.
 
 **Updating from "Usage Indicator for Claude Code".** This project used to be
 Claude-only, with the extension ID `claude-usage@saiftherehman.github.io`.
-Both installers find that version, stop it and remove it (files, autostart
-entry, log and state). The new extension ID means one log out and back in on
-GNOME.
+Both installers find that version and remove it (files, autostart entry,
+log and state), once the new one is in place. On GNOME with Wayland the new
+extension only starts after you log out and back in, so `install.sh` leaves
+the old one running until then and skips it from the next login; running
+`./install.sh` again later deletes its folder. The Windows .exe also removes
+both Python-based versions.
 
 ## How it works
 
@@ -271,7 +277,7 @@ ai-usage-indicator/
 
 | What | Where |
 |---|---|
-| Add or change a tool | `providers.js` and `tray/providers.py` (keep them the same), then the cases in both test files |
+| Add or change a tool | `providers.js` and `tray/providers.py` (keep them the same; a test compares them), then the cases in both test files |
 | Refresh interval | `POLL_SECONDS` in `extension.js` and `tray/usage_tray.py` |
 | When numbers count as old | `STALE_SECONDS` in `state.js` and `tray/core.py` (keep them the same) |
 | Notification levels | `NOTIFY_LEVELS` in `state.js` and `tray/core.py` |
@@ -306,12 +312,13 @@ python3 -m unittest discover tests    # tray app logic
 
 `gjs` comes with GNOME. `test_state.js` and `test_core.py` check the same
 cases (each tool's login, requests and answers with a fake network; colours,
-pace, notification levels, the colour guide), so the two versions follow
-the same rules. `test_system.py` runs a fake `codex app-server` to check the
-JSON-RPC call and its timeout, the Windows terminal command, the installer
-order and how the Windows app picks setup or tray. The
-menus and the panel are checked by hand, on GNOME (also in a headless GNOME
-Shell with sample logins) and on Windows.
+pace, notification levels, the colour guide), and `test_core.py` also loads
+`providers.js` through `gjs` to check that both describe the same tools, so
+the two versions follow the same rules. `test_system.py` runs a fake
+`codex app-server` to check the JSON-RPC call and its timeout, the Windows
+terminal command, the installer order and how the Windows app picks setup or
+tray. The menus and the panel are checked by hand, on GNOME (also in a
+headless GNOME Shell with sample logins) and on Windows.
 
 ## License
 

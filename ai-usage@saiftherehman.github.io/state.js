@@ -1,5 +1,5 @@
-// Pure logic for the usage indicator: no GNOME Shell imports, so it can be
-// tested on its own with `gjs -m`.
+// The indicator's rules for any tool, with no GNOME Shell imports, so they can
+// be tested on their own with `gjs -m`. tray/core.py has the same rules in Python.
 
 export const STALE_SECONDS = 15 * 60;        // numbers older than this are shown dimmed
 export const SIGNIN_WARN_DAYS = 5;           // warn this long before the sign-in runs out
@@ -9,7 +9,7 @@ export const NOTIFY_LEVELS = [80, 95, 100];  // used-% levels that trigger a not
 // a headline and a plain "what to do" line; {name} is the tool's name.
 export const STATES = {
     ok:          {panel: null,             headline: 'Connected',                 todo: ''},
-    limit:       {panel: null,             headline: 'Limit reached',             todo: 'Wait for the reset time below, or use extra usage if it is on.'},
+    limit:       {panel: null,             headline: 'Limit reached',             todo: 'Wait for the reset time below, or use extra usage or credits if your plan has them.'},
     signin:      {panel: 'Sign in',        headline: 'Signed out of {name}',      todo: 'Click "Sign in to {name}" below and finish the sign-in in your browser.'},
     reconnect:   {panel: 'Reconnect',      headline: 'Needs a quick reconnect',   todo: 'Click "Open {name} in terminal". It reconnects in a few seconds, then you can close that window.'},
     offline:     {panel: 'Offline',        headline: 'No internet connection',    todo: 'Numbers below are from the last check. It updates by itself when the internet is back.'},
@@ -37,16 +37,11 @@ export function isShown(provider, installed, loginFound, loginState) {
     return provider.needsLogin ? loginFound : installed || loginFound;
 }
 
-export function severity(usedPct) {
-    if (usedPct >= 90) return 'crit';
-    if (usedPct >= 70) return 'warn';
-    return 'ok';
-}
-
-// Map an HTTP status from the usage endpoint to a state.
-export function httpState(status, tokenExpired) {
+// Map an HTTP status from a tool's server to a state. A refused login means
+// signed out: an expired one is caught before asking (see providers.js).
+export function httpState(status) {
     if (status === 200) return 'ok';
-    if (status === 401 || status === 403) return tokenExpired ? 'reconnect' : 'signin';
+    if (status === 401 || status === 403) return 'signin';
     return 'server';
 }
 
@@ -54,18 +49,17 @@ export function roundUsed(used) {
     return typeof used === 'number' ? Math.round(used) : null;
 }
 
-// The first window's used %, the highest of all, and the full window that
-// refills last (the one actually blocking), from a provider's reading.
+// The first window's used %, and the full window that refills last (the one
+// actually blocking), from a provider's reading.
 export function usageSummary(reading) {
     const windows = (reading?.windows ?? []).filter(w => roundUsed(w.used) !== null);
     const first = roundUsed(windows[0]?.used);
-    const worst = Math.max(0, ...windows.map(w => roundUsed(w.used)));
     let blocking = null;
     for (const w of windows.filter(x => roundUsed(x.used) >= 100)) {
         if (!blocking || (w.seconds ?? 0) > (blocking.seconds ?? 0))
             blocking = w;
     }
-    return {first, worst, blocking: blocking && {name: blocking.title, resetsAt: blocking.resetsAt, seconds: blocking.seconds}};
+    return {first, blocking: blocking && {name: blocking.title, resetsAt: blocking.resetsAt, seconds: blocking.seconds}};
 }
 
 export function formatDuration(secs) {
@@ -86,7 +80,7 @@ export function secondsUntil(iso, nowMs) {
 // Colour of a tool's mark in the top bar, from its first window's "% left":
 // green >75, blue >50, yellow >25, orange >0, red when signed out or a
 // limit is full, grey when the numbers are missing or old.
-export const STAR_GUIDE = [
+export const MARK_GUIDE = [
     ['green', 'More than 75% of the main limit left'],
     ['blue', 'More than 50% left'],
     ['yellow', 'More than 25% left'],
@@ -95,7 +89,7 @@ export const STAR_GUIDE = [
     ['grey', 'Numbers are old, offline, or needs reconnecting'],
 ];
 
-export function starTone(state, reading, stale) {
+export function markTone(state, reading, stale) {
     if (state === 'signin') return 'red';
     if (!reading || stale) return 'grey';
     const {first, blocking} = usageSummary(reading);
@@ -104,7 +98,7 @@ export function starTone(state, reading, stale) {
     return leftTone(100 - first);
 }
 
-// Colour for a given "% left", shared by the star and the battery bars.
+// Colour for a given "% left", shared by the marks and the battery bars.
 export function leftTone(left) {
     if (left > 75) return 'green';
     if (left > 50) return 'blue';
@@ -123,11 +117,11 @@ export function pace(usedPct, resetsAt, windowSecs, nowMs) {
     const used = Math.min(100, Math.max(0, usedPct));
     const until = secondsUntil(resetsAt, nowMs);
     if (until === null)
-        return {timeLeftPct: null, until: null, emptyIn: null, verdict: used >= 100 ? 'empty' : 'idle'};
+        return {until: null, emptyIn: null, verdict: used >= 100 ? 'empty' : 'idle'};
     // Without a known window length there is no pace to work out.
     const untilC = Math.min(windowSecs ?? Infinity, Math.max(0, until));
     const elapsed = windowSecs ? windowSecs - untilC : 0;
-    const out = {timeLeftPct: windowSecs ? 100 * untilC / windowSecs : null, until: untilC, emptyIn: null, verdict: 'fine'};
+    const out = {until: untilC, emptyIn: null, verdict: 'fine'};
     if (used >= 100) {
         out.verdict = 'empty';
     } else if (used > 0 && elapsed >= MIN_PACE_SECONDS) {

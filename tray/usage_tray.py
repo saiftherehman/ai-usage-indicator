@@ -130,7 +130,7 @@ class Tool:
                                        or self.state in ("offline", "server", "reconnect"))
 
     def tone(self):
-        return core.star_tone(self.state, self.reading, self.stale())
+        return core.mark_tone(self.state, self.reading, self.stale())
 
 
 class Tray:
@@ -176,7 +176,7 @@ class Tray:
             tool.state = "server"
             log.info("%s: server sent something that is not JSON", tool.p.id)
             return
-        tool.state = core.http_state(status, False) if status else "server"
+        tool.state = core.http_state(status) if status else "server"
         if tool.state != "ok":
             tool.detail = f"Server answered with code {status}." if status else "No answer."
             log.info("%s: %s (HTTP %s)", tool.p.id, tool.state, status or "none")
@@ -185,18 +185,22 @@ class Tray:
             return
         tool.reading = tool.p.parse(data)
         tool.fetched_at = time.time()
-        tool.state = "limit" if core.usage_summary(tool.reading)[2] else "ok"
+        tool.state = "limit" if core.usage_summary(tool.reading)[1] else "ok"
         self.announce(tool)
 
     def announce(self, tool):
         """Notify once per level (80, 95, 100%) per limit window."""
+        changed = False
         for w in tool.reading["windows"]:
             used = core.round_used(w["used"])
             label = " ".join(x for x in (tool.p.name, w.get("group"), w["title"]) if x)
             for level in core.new_levels(self.notified, f"{tool.p.id}:{w['key']}", used, w.get("resets_at")):
+                changed = True
                 body = (f"Used up. It refills at {clock_time(w.get('resets_at'))}."
                         if level >= 100 else f"{100 - level}% left.")
                 system.notify(self.icon, f"{label} limit at {level}%", body)
+        if not changed:
+            return
         try:
             self.notified = dict(list(self.notified.items())[-40:])   # keep the file tiny
             self.notified_file.parent.mkdir(parents=True, exist_ok=True)
@@ -204,14 +208,30 @@ class Tray:
         except OSError:
             pass
 
+    def announce_state(self, tool, before):
+        """Notify when a tool gets signed out or needs a reconnect, when it is
+        back, and when a used-up limit has refilled; as the GNOME version does."""
+        after, name = tool.state, tool.p.name
+        if not tool.shown or before == after or before == "loading" and after in ("ok", "limit"):
+            return
+        if after in ("signin", "reconnect"):
+            _, headline, todo = core.state_text(after, name)
+            system.notify(self.icon, headline if name in headline else f"{name}: {headline}", todo)
+        elif before in ("signin", "reconnect") and after in ("ok", "limit"):
+            system.notify(self.icon, f"{name} usage connected again", "Numbers are up to date.")
+        elif before == "limit" and after == "ok":
+            system.notify(self.icon, f"{name} is available again", "Your usage limit has refilled.")
+
     def loop(self):
         while True:
             for tool in self.tools:
+                before = tool.state
                 try:
                     self.check(tool)
                 except Exception:   # keep checking even after an unexpected error
                     log.exception("%s: check failed", tool.p.id)
                     tool.state = "server"
+                self.announce_state(tool, before)
             self.checked_once = True
             log.info("check done: %s", ", ".join(f"{t.p.id} {t.state}" for t in self.tools if t.shown) or "no tool found")
             self.refresh_view()
@@ -259,7 +279,8 @@ class Tray:
             actions.append((f"Open {t.p.name} usage page", lambda: webbrowser.open(t.p.usage_page)))
         if t.fetched_at:
             stamp = datetime.fromtimestamp(t.fetched_at).strftime("%H:%M")
-            status = (f"Last updated at {stamp}" if dim else f"Updated at {stamp}")
+            age = core.format_duration(time.time() - t.fetched_at)
+            status = f"Last updated at {stamp} ({age} ago)" if dim else f"Updated at {stamp}"
         else:
             status = "Loading..." if t.state == "loading" else "No numbers yet"
         return {"id": t.p.id, "name": t.p.name, "tone": t.tone(),
@@ -301,7 +322,7 @@ class Tray:
                 rows.append(item(title, pystray.Menu(*lines)))
         rows.append(item("Mark colours", pystray.Menu(*[
             item(f"{tone.capitalize()}: {text}" + ("  (now)" if tone in v["tones"] else ""), None, enabled=False)
-            for tone, text in core.STAR_GUIDE])))
+            for tone, text in core.MARK_GUIDE])))
         rows.append(pystray.Menu.SEPARATOR)
         rows += [item(label, fn) for label, fn in v["actions"]]
         return rows
@@ -322,8 +343,9 @@ class Tray:
         threading.Timer(20, self.wake.set).start()
 
     def watch_stop(self):
-        """install.py asks a running copy to quit by creating this file, so the
-        icon is removed properly (a killed process leaves a ghost icon on Windows)."""
+        """The installers (install.py, the Windows setup) ask a running copy to
+        quit by creating this file, so the icon is removed properly (a killed
+        process leaves a ghost icon on Windows)."""
         stop = system.state_dir() / "stop"
         stop.unlink(missing_ok=True)
         while not stop.exists():
