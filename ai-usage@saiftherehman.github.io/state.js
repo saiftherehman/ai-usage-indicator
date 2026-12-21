@@ -5,42 +5,42 @@ export const STALE_SECONDS = 15 * 60;        // numbers older than this are show
 export const SIGNIN_WARN_DAYS = 5;           // warn this long before the sign-in runs out
 export const NOTIFY_LEVELS = [80, 95, 100];  // used-% levels that trigger a notification
 
-// What the panel should say. Each state has a short panel text, a headline
-// for the menu and a plain "what to do" line.
+// What the menu should say about one tool. Each state has a short panel text,
+// a headline and a plain "what to do" line; {name} is the tool's name.
 export const STATES = {
     ok:          {panel: null,             headline: 'Connected',                 todo: ''},
     limit:       {panel: null,             headline: 'Limit reached',             todo: 'Wait for the reset time below, or use extra usage if it is on.'},
-    signin:      {panel: 'Sign in',        headline: 'Signed out of Claude',      todo: 'Click "Sign in to Claude" below and finish the sign-in in your browser.'},
-    reconnect:   {panel: 'Open Claude',    headline: 'Needs a quick reconnect',   todo: 'Click "Open Claude in terminal". It reconnects in a few seconds, then you can close that window.'},
+    signin:      {panel: 'Sign in',        headline: 'Signed out of {name}',      todo: 'Click "Sign in to {name}" below and finish the sign-in in your browser.'},
+    reconnect:   {panel: 'Reconnect',      headline: 'Needs a quick reconnect',   todo: 'Click "Open {name} in terminal". It reconnects in a few seconds, then you can close that window.'},
     offline:     {panel: 'Offline',        headline: 'No internet connection',    todo: 'Numbers below are from the last check. It updates by itself when the internet is back.'},
-    server:      {panel: null,             headline: 'Claude servers not answering', todo: 'Nothing to do. It retries by itself every few minutes.'},
-    notinstalled:{panel: 'Not installed',  headline: 'Claude Code is not installed', todo: 'Claude Code needs to be installed on this computer for the indicator to work.'},
+    server:      {panel: null,             headline: '{name} servers not answering', todo: 'Nothing to do. It retries by itself every few minutes.'},
     loading:     {panel: '...',            headline: 'Checking...',               todo: ''},
 };
+
+// Shown when none of the supported tools is on this computer.
+export const NONE_FOUND = {
+    headline: 'No AI tool found',
+    todo: 'Install and sign in to Claude Code, Codex, Antigravity, Gemini CLI or Cursor. It shows up here by itself.',
+};
+
+export function stateText(state, name) {
+    const s = STATES[state] ?? STATES.loading;
+    const fill = t => t.replaceAll('{name}', name);
+    return {panel: s.panel, headline: fill(s.headline), todo: fill(s.todo)};
+}
+
+// Whether to show a tool: installed or signed in. Tools marked needsLogin
+// (Gemini CLI, which most people now run with an API key) only show once
+// their login file exists. A login that says "hidden" is never shown.
+export function isShown(provider, installed, loginFound, loginState) {
+    if (loginState === 'hidden') return false;
+    return provider.needsLogin ? loginFound : installed || loginFound;
+}
 
 export function severity(usedPct) {
     if (usedPct >= 90) return 'crit';
     if (usedPct >= 70) return 'warn';
     return 'ok';
-}
-
-// Look at the saved login before calling the server. Returns
-// {state: 'ok', token} or {state: 'signin'|'reconnect'}.
-export function credsState(text, nowMs) {
-    let c = null;
-    try {
-        c = JSON.parse(text)?.claudeAiOauth ?? null;
-    } catch (e) {
-        c = null;
-    }
-    if (!c?.accessToken)
-        return {state: 'signin'};
-    if (c.refreshTokenExpiresAt && c.refreshTokenExpiresAt < nowMs)
-        return {state: 'signin'};
-    // The short-lived token only gets renewed while Claude Code runs.
-    if (c.expiresAt && c.expiresAt < nowMs)
-        return {state: 'reconnect', plan: c.subscriptionType, signinUntil: c.refreshTokenExpiresAt};
-    return {state: 'ok', token: c.accessToken, plan: c.subscriptionType, signinUntil: c.refreshTokenExpiresAt};
 }
 
 // Map an HTTP status from the usage endpoint to a state.
@@ -50,16 +50,22 @@ export function httpState(status, tokenExpired) {
     return 'server';
 }
 
-// Highest used % across session and week, and whether a limit is maxed out.
-export function usageSummary(data) {
-    const s = data?.five_hour, w = data?.seven_day;
-    const sUsed = s ? Math.round(s.utilization) : null;
-    const wUsed = w ? Math.round(w.utilization) : null;
-    const worst = Math.max(sUsed ?? 0, wUsed ?? 0);
+export function roundUsed(used) {
+    return typeof used === 'number' ? Math.round(used) : null;
+}
+
+// The first window's used %, the highest of all, and the full window that
+// refills last (the one actually blocking), from a provider's reading.
+export function usageSummary(reading) {
+    const windows = (reading?.windows ?? []).filter(w => roundUsed(w.used) !== null);
+    const first = roundUsed(windows[0]?.used);
+    const worst = Math.max(0, ...windows.map(w => roundUsed(w.used)));
     let blocking = null;
-    if (wUsed !== null && wUsed >= 100) blocking = {name: 'Weekly', resetsAt: w.resets_at};
-    else if (sUsed !== null && sUsed >= 100) blocking = {name: 'Session', resetsAt: s.resets_at};
-    return {sUsed, wUsed, worst, blocking};
+    for (const w of windows.filter(x => roundUsed(x.used) >= 100)) {
+        if (!blocking || (w.seconds ?? 0) > (blocking.seconds ?? 0))
+            blocking = w;
+    }
+    return {first, worst, blocking: blocking && {name: blocking.title, resetsAt: blocking.resetsAt, seconds: blocking.seconds}};
 }
 
 export function formatDuration(secs) {
@@ -77,11 +83,11 @@ export function secondsUntil(iso, nowMs) {
     return Number.isNaN(t) ? null : (t - nowMs) / 1000;
 }
 
-// Colour of the star in the top bar, from the session's "% left":
+// Colour of a tool's mark in the top bar, from its first window's "% left":
 // green >75, blue >50, yellow >25, orange >0, red when signed out or a
 // limit is full, grey when the numbers are missing or old.
 export const STAR_GUIDE = [
-    ['green', 'More than 75% of the session left'],
+    ['green', 'More than 75% of the main limit left'],
     ['blue', 'More than 50% left'],
     ['yellow', 'More than 25% left'],
     ['orange', 'Less than 25% left'],
@@ -89,13 +95,13 @@ export const STAR_GUIDE = [
     ['grey', 'Numbers are old, offline, or needs reconnecting'],
 ];
 
-export function starTone(state, data, stale) {
-    if (['signin', 'notinstalled'].includes(state)) return 'red';
-    if (!data || stale) return 'grey';
-    const {sUsed, blocking} = usageSummary(data);
+export function starTone(state, reading, stale) {
+    if (state === 'signin') return 'red';
+    if (!reading || stale) return 'grey';
+    const {first, blocking} = usageSummary(reading);
     if (blocking) return 'red';
-    if (sUsed === null) return 'grey';
-    return leftTone(100 - sUsed);
+    if (first === null) return 'grey';
+    return leftTone(100 - first);
 }
 
 // Colour for a given "% left", shared by the star and the battery bars.
@@ -107,7 +113,6 @@ export function leftTone(left) {
     return 'red';
 }
 
-export const WINDOW_SECONDS = {five_hour: 5 * 3600, seven_day: 7 * 86400};
 const MIN_PACE_SECONDS = 10 * 60;  // too little history before this to guess a pace
 
 // Compare what is left with how much time is left before the refill.
@@ -119,9 +124,10 @@ export function pace(usedPct, resetsAt, windowSecs, nowMs) {
     const until = secondsUntil(resetsAt, nowMs);
     if (until === null)
         return {timeLeftPct: null, until: null, emptyIn: null, verdict: used >= 100 ? 'empty' : 'idle'};
-    const untilC = Math.min(windowSecs, Math.max(0, until));
-    const elapsed = windowSecs - untilC;
-    const out = {timeLeftPct: 100 * untilC / windowSecs, until: untilC, emptyIn: null, verdict: 'fine'};
+    // Without a known window length there is no pace to work out.
+    const untilC = Math.min(windowSecs ?? Infinity, Math.max(0, until));
+    const elapsed = windowSecs ? windowSecs - untilC : 0;
+    const out = {timeLeftPct: windowSecs ? 100 * untilC / windowSecs : null, until: untilC, emptyIn: null, verdict: 'fine'};
     if (used >= 100) {
         out.verdict = 'empty';
     } else if (used > 0 && elapsed >= MIN_PACE_SECONDS) {
@@ -132,7 +138,7 @@ export function pace(usedPct, resetsAt, windowSecs, nowMs) {
 }
 
 // Which notification levels were newly crossed. `seen` maps
-// "<window>|<resets_at>" to the highest level already announced.
+// "<tool:window>|<resets_at>" to the highest level already announced.
 export function newLevels(seen, window, used, resetsAt) {
     if (used === null || used === undefined) return [];
     const key = `${window}|${resetsAt}`;

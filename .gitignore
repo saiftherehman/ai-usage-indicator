@@ -7,3 +7,4 @@
 
 # Packed extension
 *.zip
+__pycache__/

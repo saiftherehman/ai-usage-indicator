@@ -1,0 +1,15 @@
+{
+  "uuid": "ai-usage@saiftherehman.github.io",
+  "name": "AI Usage Indicator",
+  "description": "Shows how much of your AI coding limits is left, for Claude Code, Codex, Antigravity, Gemini CLI and Cursor, with one mark per tool in the top bar and sign-in and reconnect alerts. Unofficial, not affiliated with any of these companies.",
+  "url": "https://github.com/saiftherehman/ai-usage-indicator",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50"
+  ],
+  "version": 4
+}

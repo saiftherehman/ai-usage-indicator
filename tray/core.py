@@ -3,45 +3,41 @@
 Same behaviour as state.js in the GNOME extension; tests/test_core.py checks
 the same cases as tests/test_state.js.
 """
-import json
 from datetime import datetime
 
 STALE_SECONDS = 15 * 60        # numbers older than this are shown dimmed
 SIGNIN_WARN_DAYS = 5           # warn this long before the sign-in runs out
 NOTIFY_LEVELS = (80, 95, 100)  # used-% levels that trigger a notification
-WINDOW_SECONDS = {"five_hour": 5 * 3600, "seven_day": 7 * 86400}
 MIN_PACE_SECONDS = 10 * 60     # too little history before this to guess a pace
 
-# Short text for the tray tooltip, a headline and a plain "what to do" line.
+# Short text for the tray tooltip, a headline and a plain "what to do" line;
+# {name} is the tool's name.
 STATES = {
-    "ok":           (None, "Connected", ""),
-    "limit":        (None, "Limit reached", "Wait for the reset time below, or use extra usage if it is on."),
-    "signin":       ("Sign in", "Signed out of Claude", 'Choose "Sign in to Claude" and finish the sign-in in your browser.'),
-    "reconnect":    ("Open Claude", "Needs a quick reconnect", 'Choose "Open Claude in terminal". It reconnects in a few seconds, then you can close that window.'),
-    "offline":      ("Offline", "No internet connection", "Numbers are from the last check. It updates by itself when the internet is back."),
-    "server":       (None, "Claude servers not answering", "Nothing to do. It retries by itself every few minutes."),
-    "notinstalled": ("Not installed", "Claude Code is not installed", "Claude Code needs to be installed on this computer for the indicator to work."),
-    "loading":      ("...", "Checking...", ""),
+    "ok":        (None, "Connected", ""),
+    "limit":     (None, "Limit reached", "Wait for the reset time below, or use extra usage if it is on."),
+    "signin":    ("Sign in", "Signed out of {name}", 'Choose "Sign in to {name}" and finish the sign-in in your browser.'),
+    "reconnect": ("Reconnect", "Needs a quick reconnect", 'Choose "Open {name} in terminal". It reconnects in a few seconds, then you can close that window.'),
+    "offline":   ("Offline", "No internet connection", "Numbers are from the last check. It updates by itself when the internet is back."),
+    "server":    (None, "{name} servers not answering", "Nothing to do. It retries by itself every few minutes."),
+    "loading":   ("...", "Checking...", ""),
 }
 
+# Shown when none of the supported tools is on this computer.
+NONE_FOUND = ("No AI tool found",
+              "Install and sign in to Claude Code, Codex, Antigravity, Gemini CLI or Cursor. It shows up here by itself.")
 
-def creds_state(text, now_ms):
-    """Look at the saved login before calling the server.
-    Returns {"state": "ok", "token": ...} or {"state": "signin" | "reconnect", ...}."""
-    try:
-        c = (json.loads(text) or {}).get("claudeAiOauth") if text else None
-    except (ValueError, AttributeError):
-        c = None
-    if not c or not c.get("accessToken"):
-        return {"state": "signin"}
-    refresh_until = c.get("refreshTokenExpiresAt")
-    if refresh_until and refresh_until < now_ms:
-        return {"state": "signin"}
-    # The short-lived token only gets renewed while Claude Code runs.
-    if c.get("expiresAt") and c["expiresAt"] < now_ms:
-        return {"state": "reconnect", "plan": c.get("subscriptionType"), "signin_until": refresh_until}
-    return {"state": "ok", "token": c["accessToken"], "plan": c.get("subscriptionType"),
-            "signin_until": refresh_until}
+
+def state_text(state, name):
+    panel, headline, todo = STATES.get(state, STATES["loading"])
+    return panel, headline.replace("{name}", name), todo.replace("{name}", name)
+
+
+def is_shown(provider, installed, login_found, login_state):
+    """Installed or signed in. Tools marked needs_login (Gemini CLI) only
+    show once their login file exists; a "hidden" login never shows."""
+    if login_state == "hidden":
+        return False
+    return login_found if provider.needs_login else installed or login_found
 
 
 def http_state(status, token_expired):
@@ -57,18 +53,19 @@ def js_round(x):
     return int(x + 0.5) if x >= 0 else -int(-x + 0.5)
 
 
-def usage_summary(data):
-    """Used % of session and week, the worst of the two, and which limit is full."""
-    data = data or {}
-    s, w = data.get("five_hour"), data.get("seven_day")
-    s_used = js_round(s["utilization"]) if s else None
-    w_used = js_round(w["utilization"]) if w else None
-    blocking = None
-    if w_used is not None and w_used >= 100:
-        blocking = ("Weekly", w.get("resets_at"))
-    elif s_used is not None and s_used >= 100:
-        blocking = ("Session", s.get("resets_at"))
-    return s_used, w_used, max(s_used or 0, w_used or 0), blocking
+def round_used(used):
+    return js_round(used) if isinstance(used, (int, float)) and not isinstance(used, bool) else None
+
+
+def usage_summary(reading):
+    """The first window's used %, the highest of all, and the full window that
+    refills last (the one actually blocking): (first, worst, (title, resets_at) or None)."""
+    windows = [w for w in (reading or {}).get("windows", []) if round_used(w["used"]) is not None]
+    first = round_used(windows[0]["used"]) if windows else None
+    worst = max([0] + [round_used(w["used"]) for w in windows])
+    full = [w for w in windows if round_used(w["used"]) >= 100]
+    blocking = max(full, key=lambda w: w["seconds"] or 0) if full else None
+    return first, worst, blocking and (blocking["title"], blocking["resets_at"])
 
 
 def format_duration(secs):
@@ -105,7 +102,7 @@ def left_tone(left):
 
 # What each star colour means, as in state.js; the menu and panel show it.
 STAR_GUIDE = (
-    ("green", "More than 75% of the session left"),
+    ("green", "More than 75% of the main limit left"),
     ("blue", "More than 50% left"),
     ("yellow", "More than 25% left"),
     ("orange", "Less than 25% left"),
@@ -114,17 +111,18 @@ STAR_GUIDE = (
 )
 
 
-def star_tone(state, data, stale):
-    if state in ("signin", "notinstalled"):
+def star_tone(state, reading, stale):
+    """Colour of a tool's mark, from its first window's "% left"."""
+    if state == "signin":
         return "red"
-    if not data or stale:
+    if not reading or stale:
         return "grey"
-    s_used, _, _, blocking = usage_summary(data)
+    first, _, blocking = usage_summary(reading)
     if blocking:
         return "red"
-    if s_used is None:
+    if first is None:
         return "grey"
-    return left_tone(100 - s_used)
+    return left_tone(100 - first)
 
 
 def pace(used_pct, resets_at, window_secs, now_ms):
@@ -136,8 +134,9 @@ def pace(used_pct, resets_at, window_secs, now_ms):
     until = seconds_until(resets_at, now_ms)
     if until is None:
         return {"until": None, "empty_in": None, "verdict": "empty" if used >= 100 else "idle"}
-    until = min(window_secs, max(0, until))
-    elapsed = window_secs - until
+    # Without a known window length there is no pace to work out.
+    until = min(window_secs or float("inf"), max(0, until))
+    elapsed = window_secs - until if window_secs else 0
     out = {"until": until, "empty_in": None, "verdict": "fine"}
     if used >= 100:
         out["verdict"] = "empty"

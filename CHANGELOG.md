@@ -2,6 +2,31 @@
 
 ## 4 (unreleased)
 
+AI Usage Indicator: more than Claude.
+
+- Renamed from "Usage Indicator for Claude Code". New extension ID
+  `ai-usage@saiftherehman.github.io`, app folders `ai-usage-indicator` and
+  state folders `ai-usage`. Both installers remove the Claude-only version.
+- Shows Codex, Antigravity, Gemini CLI and Cursor beside Claude, each found
+  by itself and hidden when not on the computer. Each tool is a provider in
+  `providers.js` and `tray/providers.py`. Only Claude is tested with a real
+  account; the others are tested against sample answers.
+- Codex is asked through `codex app-server`, so Codex keeps its own login.
+  No tool's login file is ever written.
+- GNOME: one mark per tool in the top bar, with a short tag when there is
+  more than one; one menu row per tool that opens to its limits, so the menu
+  fits with several tools. Tray app: one icon with up to four marks, one
+  menu or panel section per tool.
+- The mark follows a tool's shortest limit, so Claude accounts without a
+  5 hour limit get a colour from the weekly one instead of staying grey.
+- Fixed: on Windows, **Open Claude in terminal** and **Sign in** failed with
+  "Windows cannot find 'Claude'" (the window title was not quoted for
+  `start`).
+- Fixed: the "what to do" text in the GNOME menu was cut off instead of
+  wrapping.
+- The tray installer now copies every file the app needs (`providers.py`
+  was added to its list).
+
 - Tray app for Windows, macOS and Linux desktops other than GNOME
   (`tray/`), with its own installer that starts it at login. Same rules as
   the extension, checked by the same test cases.
