@@ -2,12 +2,13 @@
 per-user folder and adds a Start menu shortcut, an optional start-at-login
 entry and an entry in Windows' Apps list. No admin rights are needed.
 setup_window.py shows these steps; app.py decides when to run them."""
+import base64
 import os
 import shutil
 import subprocess
 import sys
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import install      # the older Python installs, removed so there are never two icons
 import system
@@ -148,12 +149,13 @@ def remove_steps():
 
     def delete_files():
         shutil.rmtree(system.state_dir(), ignore_errors=True)       # tray.log and notified.json
+        if not is_app_folder(DEST):
+            raise RuntimeError(f"Not deleting {DEST}: it is not this app's folder")
         if running_installed_copy():
             # A running .exe cannot delete itself: a short-lived helper tries
             # once a second, for up to a minute, until this window has closed.
-            subprocess.Popen(f'cmd /c for /l %i in (1,1,60) do (ping -n 2 127.0.0.1 >nul '
-                             f'& rmdir /s /q "{DEST}" 2>nul & if not exist "{DEST}" exit)',
-                             creationflags=NO_WINDOW)     # not DETACHED_PROCESS: cmd needs a (hidden) console
+            subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                              encoded(delete_later_script(DEST))], creationflags=NO_WINDOW)
         else:
             shutil.rmtree(DEST, ignore_errors=True)
 
@@ -162,6 +164,26 @@ def remove_steps():
         ("Removing the shortcuts and the Apps list entry", forget),
         ("Deleting the app, its log and settings", delete_files),
     ]
+
+
+def is_app_folder(path):
+    """Only ever delete a folder named like this app's, inside a Programs folder."""
+    path = PureWindowsPath(path)
+    return path.name == NAME and path.parent.name == "Programs" and len(path.parts) >= 4
+
+
+def delete_later_script(path):
+    """PowerShell that deletes `path` once nothing holds it open. The path is a
+    literal string (quotes doubled), so no shell expands anything in it."""
+    literal = "'" + str(path).replace("'", "''") + "'"
+    return (f"for ($i = 0; $i -lt 60; $i++) {{ Start-Sleep -Seconds 1; "
+            f"Remove-Item -LiteralPath {literal} -Recurse -Force -ErrorAction SilentlyContinue; "
+            f"if (-not (Test-Path -LiteralPath {literal})) {{ break }} }}")
+
+
+def encoded(script):
+    """For powershell -EncodedCommand: no command-line quoting to get wrong."""
+    return base64.b64encode(script.encode("utf-16-le")).decode()
 
 
 def launch():

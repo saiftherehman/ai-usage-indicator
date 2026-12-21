@@ -127,6 +127,25 @@ class AppModeTest(unittest.TestCase):
         self.assertEqual(self.mode(["usage_tray.py"], False, False), ["tray"])    # run from source
 
 
+class WindowsRemoveTest(unittest.TestCase):
+    """The Windows app deletes only its own folder, with the path taken literally."""
+
+    def test_only_its_own_folder(self):
+        import winsetup
+        self.assertTrue(winsetup.is_app_folder(r"C:\Users\a\AppData\Local\Programs\AI Usage Indicator"))
+        for other in (r"C:\Users\a\AppData\Local\Programs", r"C:\Users\a\AI Usage Indicator",
+                      r"C:\Programs\Other", "/"):
+            self.assertFalse(winsetup.is_app_folder(other), other)
+
+    def test_path_is_literal(self):
+        import base64
+        import winsetup
+        tricky = r"C:\Users\a%USERPROFILE%&'b\AppData\Local\Programs\AI Usage Indicator"
+        script = winsetup.delete_later_script(tricky)
+        self.assertIn(r"-LiteralPath 'C:\Users\a%USERPROFILE%&''b\AppData", script)
+        self.assertEqual(base64.b64decode(winsetup.encoded(script)).decode("utf-16-le"), script)
+
+
 class InstallerTest(unittest.TestCase):
     def test_failed_download_keeps_the_old_version(self):
         import subprocess

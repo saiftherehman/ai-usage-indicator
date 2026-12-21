@@ -48,6 +48,9 @@ AI Usage Indicator: more than Claude.
   Claude", not "Claude: Signed out of Claude").
 - "Limit reached" advice is no longer Claude-specific.
 - `uninstall.sh` also removes a Claude-only version left for later removal.
+- Windows app removal deletes its folder with the path taken literally
+  (PowerShell, not `cmd`, which expands `%...%` inside quotes) and only if
+  it is the app's own `Programs\AI Usage Indicator` folder.
 - A test checks that `providers.js` and `tray/providers.py` describe the
   same tools; unused code removed.
 
