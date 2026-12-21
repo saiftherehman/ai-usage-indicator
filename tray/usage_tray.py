@@ -123,7 +123,7 @@ class Tool:
     def __init__(self, provider):
         self.p = provider
         self.state, self.reading, self.login = "loading", None, {}
-        self.fetched_at, self.detail, self.shown = 0, "", False
+        self.fetched_at, self.detail, self.shown, self.installed = 0, "", False, False
 
     def stale(self):
         return bool(self.reading) and (time.time() - self.fetched_at > core.STALE_SECONDS
@@ -154,7 +154,8 @@ class Tray:
         text = system.read_login(tool.p)
         login_found = next(iter(text.values()), None) is not None or bool(text.get("ide"))
         tool.login = tool.p.login(text, time.time() * 1000)
-        tool.shown = core.is_shown(tool.p, bool(system.command_path(tool.p)), login_found, tool.login["state"])
+        tool.installed = bool(system.command_path(tool.p))
+        tool.shown = core.is_shown(tool.p, tool.installed, login_found, tool.login["state"])
         tool.detail = ""
         if not tool.shown:
             tool.state, tool.reading = "loading", None
@@ -247,10 +248,13 @@ class Tray:
         note = (f"Sign-in runs out in {core.format_duration(left)}. Open {t.p.name} before then to keep it."
                 if left is not None and 0 < left < core.SIGNIN_WARN_DAYS * 86400 else "")
         plan = t.login.get("plan") or (t.reading or {}).get("plan")
+        # Signed out: sign in. Otherwise the tool can always be opened in a
+        # terminal (it also renews the tool's login), not only when it needs a reconnect.
         actions = []
-        if t.state in ("signin", "reconnect"):
-            label = f"Sign in to {t.p.name}" if t.state == "signin" else f"Open {t.p.name} in terminal"
-            actions.append((label, lambda: self.run_fix(t)))
+        if t.state == "signin":
+            actions.append((f"Sign in to {t.p.name}", lambda: self.run_fix(t)))
+        elif t.installed:
+            actions.append((f"Open {t.p.name} in terminal", lambda: self.run_fix(t)))
         if t.p.usage_page:
             actions.append((f"Open {t.p.name} usage page", lambda: webbrowser.open(t.p.usage_page)))
         if t.fetched_at:
@@ -370,6 +374,9 @@ def main():
     setup_log()
     if system.gnome_extension_on():
         sys.exit("The GNOME Shell version of this indicator is on; it already shows the usage. Not starting a second one.")
+    if not system.first_instance():
+        log.info("already running, not starting a second copy")
+        return
     Tray().run()
 
 

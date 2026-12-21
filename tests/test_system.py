@@ -106,6 +106,27 @@ class OpenTerminalTest(unittest.TestCase):
                          'cmd /c start "Claude" cmd /k "C:\\Users\\Test User\\.local\\bin\\claude.exe" auth login')
 
 
+class AppModeTest(unittest.TestCase):
+    """app.py: a downloaded .exe opens setup, the installed one is the tray app."""
+
+    def mode(self, argv, frozen, installed_copy):
+        import app
+        calls = []
+        fake_setup = mock.Mock(run=lambda m: calls.append(m))
+        fake_tray = mock.Mock(main=lambda: calls.append("tray"))
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(sys, "frozen", frozen, create=True), \
+                mock.patch.object(app.winsetup, "running_installed_copy", return_value=installed_copy), \
+                mock.patch.dict(sys.modules, {"setup_window": fake_setup, "usage_tray": fake_tray}):
+            app.main()
+        return calls
+
+    def test_modes(self):
+        self.assertEqual(self.mode(["x.exe"], True, False), ["install"])
+        self.assertEqual(self.mode(["x.exe"], True, True), ["tray"])
+        self.assertEqual(self.mode(["x.exe", "--uninstall"], True, True), ["uninstall"])
+        self.assertEqual(self.mode(["usage_tray.py"], False, False), ["tray"])    # run from source
+
+
 class InstallerTest(unittest.TestCase):
     def test_failed_download_keeps_the_old_version(self):
         import subprocess

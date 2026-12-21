@@ -1,0 +1,52 @@
+# Builds the Windows app (tray/build_exe.py) on GitHub's Windows machines from
+# the public code. Every run keeps the .exe as a download on the run's page;
+# a version tag (v4, v5, ...) also attaches it and its SHA-256 to the release.
+name: Windows app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install pinned build tools
+        working-directory: tray
+        run: 'python -m pip install --disable-pip-version-check --only-binary :all: -r requirements.txt -r requirements-build.txt'
+      - name: Tests
+        run: python -m unittest discover tests
+      - name: Build
+        working-directory: tray
+        run: python build_exe.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: AI-Usage-Indicator
+          path: |
+            tray/dist/AI-Usage-Indicator.exe
+            tray/dist/AI-Usage-Indicator.exe.sha256
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write          # only this job may create the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: AI-Usage-Indicator
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" AI-Usage-Indicator.exe AI-Usage-Indicator.exe.sha256 --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

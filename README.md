@@ -71,7 +71,7 @@ limits. The indicator only reads their logins.
 |---|---|---|---|
 | Linux, GNOME | GNOME Shell 45 to 50 | `gnome-terminal` or `ptyxis` for the sign-in button | Yes, Ubuntu 26.04, GNOME 50, Wayland |
 | Linux, KDE / XFCE / Cinnamon / MATE | Python 3.9+ with pip | A system tray; `python3-gi` with AppIndicator for the best tray support; `python3-tk` for the battery panel | Tray app run on Ubuntu 26.04 (text menu); these desktops not yet |
-| Windows | 10 or 11 | Python 3.9+ from python.org (includes the panel's tkinter) | Claude: yes, Windows 10 2004 with Python 3.14. The multi-tool version not yet |
+| Windows | 10 or 11 | Nothing for the .exe; Python 3.9+ from python.org for `install.py` | Yes, Windows 10 2004: the .exe's setup, start, single copy and removal; Claude numbers. Other tools not yet |
 | macOS | 12 or newer | Python 3.9+ (Apple's, or from python.org) | Not yet |
 
 ## Provider notes
@@ -116,7 +116,35 @@ Things worth knowing:
 
 ## Install
 
-First get the code: `git clone https://github.com/saiftherehman/ai-usage-indicator.git`,
+**Windows:** download `AI-Usage-Indicator.exe` from the
+[latest release](https://github.com/saiftherehman/ai-usage-indicator/releases/latest)
+and double-click it. A setup window asks whether to start it when you sign
+in, installs it and starts it. No Python and no administrator rights needed;
+it installs for your user only.
+
+1. The first time, Windows may show **Windows protected your PC**, because
+   the file is not signed with a paid certificate. Click **More info**, then
+   **Run anyway**. To check the file is the one built from this code, compare
+   `Get-FileHash AI-Usage-Indicator.exe` in PowerShell with the
+   `.sha256` file next to it on the release page.
+2. Click **Install**, then **Finish**. The icon appears next to the clock;
+   if it is not there, click the `^` arrow and drag it out.
+
+| | |
+|---|---|
+| Download | 21 MB, one file |
+| Installed | `%LOCALAPPDATA%\Programs\AI Usage Indicator`, 20 MB. While it runs it also unpacks itself (about 41 MB) into a temporary folder that is removed when it quits |
+| Start menu | **AI Usage Indicator**, to start it again after **Quit** |
+| Start at sign-in | Optional, in the setup window. Run the file again to change it |
+| Update | Download the new version and double-click it; it replaces the old one |
+| Remove | **Settings > Apps > AI Usage Indicator > Uninstall**. It deletes the app, its shortcuts, log and settings |
+
+Running it again while it is installed offers **Update** and **Remove...**.
+It also removes the older Python-based versions (below), so there is never a
+second icon.
+
+**GNOME, macOS, other Linux desktops, or Windows from the code:** first get
+the code: `git clone https://github.com/saiftherehman/ai-usage-indicator.git`,
 or **Code > Download ZIP** on GitHub and unzip it.
 
 **GNOME:**
@@ -130,7 +158,7 @@ It copies the extension to `~/.local/share/gnome-shell/extensions/` and turns
 it on. On Wayland, log out and back in once; the marks then appear on the
 right of the top bar. To remove it: `./uninstall.sh`.
 
-**Windows, macOS, other Linux desktops:**
+**macOS, other Linux desktops (and Windows, if you prefer Python):**
 
 ```bash
 cd ai-usage-indicator/tray
@@ -221,12 +249,18 @@ ai-usage-indicator/
 │   ├── providers.py     the same tools as providers.js, in Python
 │   ├── core.py          the same rules as state.js, in Python
 │   ├── system.py        per-OS parts: logins, network, helper processes, terminal, notifications
-│   ├── install.py       install, start at login, --remove
-│   └── requirements.txt pinned library versions
+│   ├── install.py       install with Python, start at login, --remove
+│   ├── requirements.txt pinned library versions
+│   ├── app.py           the Windows app's entry: setup window, removal or tray app
+│   ├── winsetup.py      Windows app install and removal steps
+│   ├── setup_window.py  the Windows setup window
+│   ├── build_exe.py     builds AI-Usage-Indicator.exe with PyInstaller
+│   └── requirements-build.txt  pinned build tools
 ├── tests/
 │   ├── test_state.js    tests for state.js and providers.js
 │   ├── test_core.py     the same cases for core.py and providers.py
 │   └── test_system.py   finding tools, reading logins, the Codex call, the Windows terminal
+├── .github/workflows/windows-app.yml  builds the .exe; attaches it to a release on a version tag
 ├── install.sh           GNOME extension install
 ├── uninstall.sh
 ├── CHANGELOG.md
@@ -247,6 +281,22 @@ ai-usage-indicator/
 | Colours and sizes, GNOME | `stylesheet.css` (the battery cell width must match `CELL_WIDTH` in `extension.js`) |
 | Colours and sizes, tray app | `COLORS` in `tray/usage_tray.py` (the marks), `TONES` and `CELL_W` in `tray/panel.py` |
 
+## Building the Windows app
+
+GitHub builds it: **Actions > Windows app > Run workflow** for a test build
+(the .exe is on the run's page), or push a version tag (`git tag v4 &&
+git push origin v4`) to build it and attach it to that release. To build by
+hand on Windows:
+
+```bat
+cd tray
+py -m pip install --only-binary :all: -r requirements.txt -r requirements-build.txt
+py build_exe.py
+```
+
+It writes `tray\dist\AI-Usage-Indicator.exe` and its SHA-256. The version
+shown in the Apps list is `VERSION` in `tray/winsetup.py`.
+
 ## Tests
 
 ```bash
@@ -258,7 +308,8 @@ python3 -m unittest discover tests    # tray app logic
 cases (each tool's login, requests and answers with a fake network; colours,
 pace, notification levels, the colour guide), so the two versions follow
 the same rules. `test_system.py` runs a fake `codex app-server` to check the
-JSON-RPC call and its timeout, and checks the Windows terminal command. The
+JSON-RPC call and its timeout, the Windows terminal command, the installer
+order and how the Windows app picks setup or tray. The
 menus and the panel are checked by hand, on GNOME (also in a headless GNOME
 Shell with sample logins) and on Windows.
 

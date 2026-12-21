@@ -348,6 +348,11 @@ class ToolItem extends PopupMenu.PopupSubMenuMenuItem {
         this._note = this._addLine('cu-warn-text');
         this._status = this._addLine('cu-sub');
 
+        this._terminal = new PopupMenu.PopupMenuItem(`Open ${tool.p.name} in terminal`);
+        this._terminal.label.style_class = 'cu-sub';
+        this._terminal.connect('activate', () => onAction(tool));
+        this.menu.addMenuItem(this._terminal);
+
         this._usagePage = new PopupMenu.PopupMenuItem(`Open ${tool.p.name} usage page`);
         this._usagePage.label.style_class = 'cu-sub';
         this._usagePage.connect('activate', () => Gio.AppInfo.launch_default_for_uri(tool.p.usagePage, null));
@@ -408,9 +413,13 @@ class ToolItem extends PopupMenu.PopupSubMenuMenuItem {
             else if (st === 'reconnect') bannerTone = 'warn';
             this._bannerBox.style_class = `cu-banner cu-banner-${bannerTone}`;
         }
-        const actions = {signin: `Sign in to ${t.p.name}`, reconnect: `Open ${t.p.name} in terminal`};
-        this._action.visible = !!actions[st];
-        this._action.label.text = actions[st] ?? '';
+        // Sign in, or reconnect, next to the warning when that is needed;
+        // otherwise the tool can still be opened in a terminal from the bottom
+        // (it also renews the tool's login).
+        const urgent = st === 'signin' || (st === 'reconnect' && t.installed);
+        this._action.visible = urgent;
+        this._action.label.text = st === 'signin' ? `Sign in to ${t.p.name}` : `Open ${t.p.name} in terminal`;
+        this._terminal.visible = !urgent && t.installed;
 
         const windows = r?.windows ?? [];
         this._setRows(windows);
@@ -446,7 +455,7 @@ class UsageIndicator extends PanelMenu.Button {
         this._checkedOnce = false;
         this._tools = PROVIDERS.map(p => ({
             p, files: p.files(HOME, this._io.env), state: 'loading', reading: null, login: {},
-            fetchedAt: 0, detail: '', shown: false, busy: false, waitingForFix: false, soonId: null,
+            fetchedAt: 0, detail: '', shown: false, installed: false, busy: false, waitingForFix: false, soonId: null,
         }));
 
         // Top bar: one mark per tool found, with a short tag when there is more than one.
@@ -601,7 +610,8 @@ class UsageIndicator extends PanelMenu.Button {
             const loginFound = Object.values(text)[0] !== null;
             const login = tool.p.login(text, Date.now());
             tool.login = login;
-            tool.shown = isShown(tool.p, !!firstCommand(tool.p), loginFound, login.state);
+            tool.installed = !!firstCommand(tool.p);
+            tool.shown = isShown(tool.p, tool.installed, loginFound, login.state);
             if (!tool.shown) {
                 state = 'loading';
                 tool.reading = null;

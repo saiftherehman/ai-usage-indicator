@@ -22,6 +22,8 @@ HOME = Path.home()
 GNOME_UUID = "ai-usage@saiftherehman.github.io"
 HTTP_TIMEOUT = 20
 PROCESS_TIMEOUT = 20                # longest wait for `codex app-server` or `agy --version`
+# Windows: start helper commands without flashing a console window.
+NO_WINDOW = {"creationflags": 0x08000000} if SYSTEM == "Windows" else {}
 
 # Claude Code's own installer puts it here, and on Windows does not add the
 # folder to PATH, so PATH alone is not enough to find it.
@@ -151,7 +153,7 @@ class Io:
             # Its own process group, so stopping it also stops anything it started.
             proc = subprocess.Popen([path, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1,
-                                    start_new_session=SYSTEM != "Windows")
+                                    start_new_session=SYSTEM != "Windows", **NO_WINDOW)
         except OSError:
             return None
         lines = queue.Queue()
@@ -213,7 +215,8 @@ class Io:
             return None
         if path not in self._versions:
             try:
-                out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=PROCESS_TIMEOUT).stdout
+                out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=PROCESS_TIMEOUT,
+                                     **NO_WINDOW).stdout
             except (OSError, subprocess.TimeoutExpired):
                 out = ""
             found = re.search(r"\d+\.\d+\.\d+", out)
@@ -230,6 +233,21 @@ def state_dir():
     else:
         base = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache"))
     return base / "ai-usage"
+
+
+_instance_lock = None
+
+
+def first_instance():
+    """False when another copy is already running (Windows), so a second
+    double-click does not add a second icon."""
+    global _instance_lock
+    if SYSTEM != "Windows":
+        return True
+    import ctypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _instance_lock = kernel32.CreateMutexW(None, False, "Local\\AIUsageIndicator")
+    return ctypes.get_last_error() != 183      # ERROR_ALREADY_EXISTS
 
 
 def gnome_extension_on():

@@ -1,0 +1,9 @@
+# Tools to build the Windows app (build_exe.py), on top of requirements.txt.
+# Exact versions, checked on PyPI 2026-12-21.
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+altgraph==0.17.5
+pefile==2024.8.26
+pywin32-ctypes==0.2.3
+packaging==26.4
+setuptools==84.2.1

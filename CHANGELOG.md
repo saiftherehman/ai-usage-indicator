@@ -26,6 +26,19 @@ AI Usage Indicator: more than Claude.
   wrapping.
 - The tray installer now copies every file the app needs (`providers.py`
   was added to its list).
+- Windows app: one `AI-Usage-Indicator.exe` (21 MB) with a setup window.
+  No Python or admin rights needed; installs per user with a Start menu
+  entry, optional start at sign-in and an entry in Settings > Apps for
+  removal. Built by GitHub Actions from the public code, with a SHA-256.
+- Only one copy of the tray app runs on Windows; starting it again does
+  not add a second icon.
+- `install.py` removes the old version only after the new one is
+  installed, so a failed download no longer leaves no icon at all.
+- Helper commands (`codex app-server`, `agy --version`) no longer flash a
+  console window on Windows.
+- **Open ... in terminal** is always in each tool's menu when the tool is
+  installed, not only when it needs a reconnect; it moves up next to the
+  warning when a sign-in or reconnect is needed.
 
 - Tray app for Windows, macOS and Linux desktops other than GNOME
   (`tray/`), with its own installer that starts it at login. Same rules as
