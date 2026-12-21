@@ -59,3 +59,11 @@
 .cu-action { font-weight: bold; color: #e8a084; }
 .cu-guide { font-size: 0.9em; color: #bbbbbb; }
 .cu-guide-now { font-weight: bold; color: #ffffff; }
+
+/* Top bar: one mark per tool, with a short tag when there is more than one */
+.cu-bar { spacing: 8px; }
+.cu-bar-tool { spacing: 2px; }
+.cu-tag { font-size: 0.8em; font-weight: bold; }
+.cu-group { font-size: 0.85em; font-weight: bold; color: #cccccc; }
+.cu-item-mark { padding-right: 8px; }
+.cu-summary { font-weight: bold; padding-right: 6px; }

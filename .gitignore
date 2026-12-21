@@ -7,3 +7,10 @@
 
 # Packed extension
 *.zip
+
+# Python
+__pycache__/
+
+# Windows app build output (tray/build_exe.py)
+tray/build/
+tray/dist/

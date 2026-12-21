@@ -3,7 +3,7 @@ real coloured battery bars. Opened from the tray icon; closes on Esc or when
 it loses focus. Built with tkinter, which comes with Python."""
 import tkinter as tk
 
-from core import STAR_GUIDE
+from core import MARK_GUIDE, NONE_FOUND
 
 BG, FG, SUB, HEADER, LINE = "#2b2b2b", "#eeeeee", "#aaaaaa", "#e8a084", "#444444"
 TONES = {"green": "#6fd36f", "blue": "#5aa9f0", "yellow": "#f2d84a", "orange": "#f08a30",
@@ -17,7 +17,8 @@ class Panel:
     def __init__(self, root):
         self.root = root
         self.win = None
-        self.guide_open = False     # "Star colours" stays as the user left it
+        self.guide_open = False     # "Mark colours" stays as the user left it
+        self.open_tool = None       # the tool shown open, as the user left it
         font = "Segoe UI" if root.tk.call("tk", "windowingsystem") == "win32" else "TkDefaultFont"
         self.fonts = {"title": (font, 11, "bold"), "big": (font, 12, "bold"),
                       "text": (font, 10), "small": (font, 9)}
@@ -28,19 +29,21 @@ class Panel:
             self.win = None
 
     def show(self, view, x, y):
-        """view: dict from Tray.panel_view(). x, y: where the click was."""
+        """view: dict from Tray.view(). x, y: where the click was."""
         self.close()
         w = self.win = tk.Toplevel(self.root, bg=BG, highlightthickness=1, highlightbackground=LINE)
         w.overrideredirect(True)
         w.attributes("-topmost", True)
         self.fill(w, view)
         w.update_idletasks()
-        # Open next to the tray icon, kept fully on screen.
-        h = w.winfo_reqheight()
+        # Open next to the tray icon, kept fully on screen. Which edge sits
+        # next to the icon is decided once here, so the panel keeps hugging the
+        # taskbar when it grows or shrinks (see _place).
         sx, sy = w.winfo_screenwidth(), w.winfo_screenheight()
-        px = min(max(8, x - WIDTH // 2), sx - WIDTH - 8)
-        py = y - h - 12 if y > sy // 2 else y + 12
-        w.geometry(f"{WIDTH}x{h}+{px}+{max(8, py)}")
+        self._px = min(max(8, x - WIDTH // 2), sx - WIDTH - 8)
+        self._above = y > sy // 2          # taskbar at the bottom: the panel opens upwards
+        self._edge = y - 12 if self._above else y + 12
+        self._place(w.winfo_reqheight())
         w.bind("<Escape>", self.close)
         w.bind("<FocusOut>", lambda e: self.root.after(150, self._close_if_unfocused))
         w.focus_force()
@@ -59,25 +62,66 @@ class Panel:
     def fill(self, w, view):
         self._view = view
         f = self.fonts
-        top = tk.Frame(w, bg=BG)
-        top.pack(fill="x", padx=14, pady=(12, 2))
-        tk.Label(top, text="✱  Claude limits", font=f["title"], fg=HEADER, bg=BG).pack(side="left")
-        tk.Label(top, text=view["headline"], font=f["small"], fg=SUB, bg=BG).pack(side="right")
-        if view["account"]:
-            tk.Label(w, text=view["account"], font=f["small"], fg=SUB, bg=BG, anchor="w").pack(fill="x", padx=14)
-        if view["todo"]:
-            tk.Label(w, text=view["todo"], font=f["small"], fg=TONES["warn"], bg=BG, anchor="w",
-                     justify="left", wraplength=WIDTH - 28).pack(fill="x", padx=14, pady=(6, 0))
-        for title, info in view["limits"]:
-            self.limit(w, title, info)
-        if view["signin_note"]:
-            tk.Label(w, text=view["signin_note"], font=f["small"], fg=TONES["warn"], bg=BG, anchor="w",
-                     justify="left", wraplength=WIDTH - 28).pack(fill="x", padx=14, pady=(8, 0))
-        self.guide(w, view["star_tone"])
+        tk.Label(w, text="AI limits", font=f["title"], fg=HEADER, bg=BG, anchor="w").pack(fill="x", padx=14, pady=(12, 2))
+        if view["none"]:
+            for text in NONE_FOUND:
+                self.text(w, text, SUB)
+        ids = [t["id"] for t in view["tools"]]
+        if self.open_tool not in ids:
+            self.open_tool = ids[0] if ids else None
+        for tool in view["tools"]:
+            self.tool(w, tool, tool["id"] == self.open_tool)
+        self.guide(w, view["tones"])
         tk.Frame(w, bg=LINE, height=1).pack(fill="x", padx=8, pady=(4, 4))
         for label, action in view["actions"]:
             self.button(w, label, action)
         tk.Frame(w, bg=BG, height=6).pack()
+
+    def text(self, w, text, color, pady=(4, 0)):
+        tk.Label(w, text=text, font=self.fonts["small"], fg=color, bg=BG, anchor="w",
+                 justify="left", wraplength=WIDTH - 28).pack(fill="x", padx=14, pady=pady)
+
+    def tool(self, w, t, is_open):
+        """One tool: a row with its mark, name and summary; the open one also
+        shows its limits. Clicking a row opens it."""
+        f = self.fonts
+        tk.Frame(w, bg=LINE, height=1).pack(fill="x", padx=8, pady=(8, 0))
+        head = tk.Frame(w, bg=BG, cursor="hand2")
+        head.pack(fill="x", padx=14, pady=(6, 0))
+        parts = [tk.Label(head, text="\u2731", font=f["big"], fg=TONES[t["tone"]], bg=BG),
+                 tk.Label(head, text=f"  {t['name']}", font=f["title"], fg=HEADER, bg=BG),
+                 tk.Label(head, text=("\u25be  " if is_open else "\u25b8  ") + t["summary"], font=f["text"],
+                          fg=TONES[t["tone"]], bg=BG)]
+        parts[0].pack(side="left")
+        parts[1].pack(side="left")
+        parts[2].pack(side="right")
+        for widget in (head, *parts):
+            widget.bind("<Button-1>", lambda e, tool_id=t["id"]: self._open(tool_id))
+        if not is_open:
+            return
+        if t["account"]:
+            self.text(w, t["account"], SUB)
+        if t["headline"]:
+            self.text(w, f"{t['headline']}. {t['todo']}", TONES["warn"], pady=(6, 0))
+        group = None
+        for g, title, info in t["limits"]:
+            if g and g != group:
+                tk.Label(w, text=g, font=(f["small"][0], f["small"][1], "bold"), fg=FG, bg=BG,
+                         anchor="w").pack(fill="x", padx=14, pady=(8, 0))
+            group = g
+            self.limit(w, title, info)
+        for line in t["extras"]:
+            self.text(w, line, SUB, pady=(8, 0))
+        if t["note"]:
+            self.text(w, t["note"], TONES["warn"], pady=(8, 0))
+        self.text(w, t["status"], SUB, pady=(8, 0))
+        for label, action in t["actions"]:
+            self.button(w, label, action)
+
+    def _open(self, tool_id):
+        self.open_tool = tool_id
+        if self.win is not None:
+            self._redraw(self._view)
 
     def limit(self, w, title, info):
         f = self.fonts
@@ -107,37 +151,38 @@ class Panel:
         tk.Label(sub, text=info["verdict"], font=f["small"], fg=TONES[info["verdict_tone"]], bg=BG).pack(side="right")
 
     def guide(self, w, now):
-        """What each star colour means, collapsed by default; the current one in bold."""
+        """What each mark colour means, collapsed by default; the ones showing now in bold."""
         f = self.fonts
-        head = tk.Label(w, text=("\u25be" if self.guide_open else "\u25b8") + "  Star colours", font=f["small"],
+        head = tk.Label(w, text=("\u25be" if self.guide_open else "\u25b8") + "  Mark colours", font=f["small"],
                         fg=SUB, bg=BG, anchor="w", padx=14, pady=4, cursor="hand2")
         head.pack(fill="x", pady=(8, 0))
         head.bind("<Button-1>", lambda e: self._toggle_guide())
         if not self.guide_open:
             return
-        for tone, text in STAR_GUIDE:
+        for tone, text in MARK_GUIDE:
             row = tk.Frame(w, bg=BG)
             row.pack(fill="x", padx=24)
             tk.Label(row, text="\u2731", font=f["text"], fg=TONES[tone], bg=BG).pack(side="left")
-            weight = "bold" if tone == now else "normal"
+            weight = "bold" if tone in now else "normal"
             tk.Label(row, text=text, font=(f["small"][0], f["small"][1], weight),
-                     fg=FG if tone == now else SUB, bg=BG).pack(side="left", padx=(6, 0))
+                     fg=FG if tone in now else SUB, bg=BG).pack(side="left", padx=(6, 0))
 
     def _toggle_guide(self):
         self.guide_open = not self.guide_open
         if self.win is not None:
             self._redraw(self._view)
 
+    def _place(self, h):
+        """Size the panel to h and keep its icon-side edge where it opened."""
+        top = self._edge - h if self._above else self._edge
+        self.win.geometry(f"{WIDTH}x{h}+{self._px}+{max(8, top)}")
+
     def _redraw(self, view):
-        x, y, h = self.win.winfo_x(), self.win.winfo_y(), self.win.winfo_height()
         for child in self.win.winfo_children():
             child.destroy()
         self.fill(self.win, view)
         self.win.update_idletasks()
-        new_h = self.win.winfo_reqheight()
-        # grow upwards when the panel sits above the tray, so it stays next to the icon
-        ny = y + h - new_h if y > self.win.winfo_screenheight() // 2 else y
-        self.win.geometry(f"{WIDTH}x{new_h}+{x}+{max(8, ny)}")
+        self._place(self.win.winfo_reqheight())
 
     def button(self, w, label, action):
         b = tk.Label(w, text=label, font=self.fonts["text"], fg=FG, bg=BG, anchor="w", padx=14, pady=4, cursor="hand2")
