@@ -70,12 +70,17 @@ refilled.
 At least one of the tools, installed and signed in with a plan that has
 limits. The indicator only reads their logins.
 
+Python is only needed for the tray app on macOS and on Linux desktops other
+than GNOME (and on Windows if you choose `install.py` over the .exe). The
+Windows .exe has Python built in, and the GNOME extension runs inside GNOME
+itself, so neither needs it.
+
 | System | Version | Also needs | Tested |
 |---|---|---|---|
 | Linux, GNOME | GNOME Shell 45 to 50 | `gnome-terminal` or `ptyxis` for the sign-in button | GNOME 50 on Ubuntu 26.04 (Wayland); 45 to 49 not yet |
-| Linux, KDE / XFCE / Cinnamon / MATE | Python 3.9+ with pip | A system tray; `python3-gi` with AppIndicator for the best tray support; `python3-tk` for the battery panel | Tray app run on Ubuntu 26.04 (text menu); these desktops not yet |
-| Windows | 10 or 11 | Nothing for the .exe; Python 3.9+ from python.org for `install.py` | Windows 10 2004: the .exe's setup, update, start, single copy and removal; Claude numbers. Windows 11 and other tools not yet |
-| macOS | 12 or newer | Python 3.9+ (Apple's, or from python.org) | Not yet |
+| Linux, KDE / XFCE / Cinnamon / MATE | Python 3.11+ with pip | A system tray; `python3-gi` with AppIndicator for the best tray support; `python3-tk` for the battery panel | Tray app run on Ubuntu 26.04 (text menu); these desktops not yet |
+| Windows | 10 or 11 | Nothing for the .exe; Python 3.11+ from python.org for `install.py` | Windows 10 2004: the .exe's setup, update, start, single copy and removal; Claude numbers. Windows 11 and other tools not yet |
+| macOS | 12 or newer | Python 3.11+ from python.org (Apple's built-in Python is too old) | Not yet |
 
 ## Provider notes
 
@@ -168,9 +173,11 @@ cd ai-usage-indicator/tray
 python3 install.py
 ```
 
-On Windows type `py install.py`. It copies the app and its two libraries
-(pystray and Pillow, pinned versions, prebuilt packages only) into its own
-folder, starts it at every login and starts it now. On Windows the icon may
+On Windows type `py install.py`. Python 3.11 or newer is needed: older
+versions no longer get security fixes, and the image library it uses (Pillow
+13) needs 3.11. It copies the app and its two libraries (pystray and Pillow,
+pinned versions, prebuilt packages only, each checked against the hash PyPI
+published) into its own folder, starts it at every login and starts it now. On Windows the icon may
 first sit behind the `^` arrow next to the clock; drag it out to keep it in
 view. To remove it: `python3 install.py --remove`. That stops it and deletes
 the app, its libraries, its log and its state; pip keeps no download cache
@@ -261,7 +268,8 @@ ai-usage-indicator/
 │   ├── winsetup.py      Windows app install and removal steps
 │   ├── setup_window.py  the Windows setup window
 │   ├── build_exe.py     builds AI-Usage-Indicator.exe with PyInstaller
-│   └── requirements-build.txt  pinned build tools
+│   ├── requirements-build.txt  pinned build tools
+│   └── update_hashes.py adds PyPI's file hashes to both requirements files
 ├── tests/
 │   ├── test_state.js    tests for state.js and providers.js
 │   ├── test_core.py     the same cases for core.py and providers.py
@@ -296,12 +304,17 @@ hand on Windows:
 
 ```bat
 cd tray
-py -m pip install --only-binary :all: -r requirements.txt -r requirements-build.txt
+py -m pip install --only-binary :all: --require-hashes -r requirements.txt -r requirements-build.txt
 py build_exe.py
 ```
 
 It writes `tray\dist\AI-Usage-Indicator.exe` and its SHA-256. The version
 shown in the Apps list is `VERSION` in `tray/winsetup.py`.
+
+To change a library version, edit it in `tray/requirements.txt` or
+`tray/requirements-build.txt`, then run `python3 tray/update_hashes.py`: it
+writes the hash of every file PyPI published for each pinned version, so pip
+refuses anything else.
 
 ## Tests
 

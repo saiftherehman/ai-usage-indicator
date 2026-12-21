@@ -117,8 +117,9 @@ def start():
 def install():
     if SYSTEM == "Linux" and "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
         sys.exit("This is GNOME: use the GNOME Shell extension instead. In the repo folder run ./install.sh")
-    if sys.version_info < (3, 9):
-        sys.exit(f"Python 3.9 or newer is needed; this is {platform.python_version()}.")
+    if sys.version_info < (3, 11):
+        sys.exit(f"Python 3.11 or newer is needed; this is {platform.python_version()}. "
+                 "Older versions no longer get security fixes. Get a current one from python.org.")
     if SYSTEM == "Windows" and not PYTHON.exists():
         sys.exit(f"pythonw.exe not found next to {sys.executable}. Install Python from python.org.")
     stop_running()
@@ -127,10 +128,12 @@ def install():
     for name in FILES:
         shutil.copy2(HERE / name, DEST / name)
     print("Installing the libraries (pystray, Pillow) into", DEST / "lib")
-    # --no-cache-dir: leave no downloaded packages behind in pip's cache
+    # --no-cache-dir: leave no downloaded packages behind in pip's cache.
+    # --require-hashes: refuse any file that is not exactly what PyPI published.
     try:
         run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-cache-dir",
-             "--only-binary", ":all:", "--upgrade", "--target", str(DEST / "lib"), "-r", str(HERE / "requirements.txt")])
+             "--only-binary", ":all:", "--require-hashes", "--upgrade", "--target", str(DEST / "lib"),
+             "-r", str(HERE / "requirements.txt")])
     except subprocess.CalledProcessError:
         sys.exit("Installing the libraries failed (see pip's message above), usually a dropped download. "
                  "Any earlier version is still in place and running; run this again when the connection is back.")

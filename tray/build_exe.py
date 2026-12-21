@@ -1,6 +1,6 @@
 """Build the Windows app, dist/AI-Usage-Indicator.exe, on Windows:
 
-    py -m pip install --only-binary :all: -r requirements.txt -r requirements-build.txt
+    py -m pip install --only-binary :all: --require-hashes -r requirements.txt -r requirements-build.txt
     py build_exe.py
 
 It draws the icon, writes the file details Windows shows under Properties,

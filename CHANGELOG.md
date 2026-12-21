@@ -48,6 +48,13 @@ AI Usage Indicator: more than Claude.
   Claude", not "Claude: Signed out of Claude").
 - "Limit reached" advice is no longer Claude-specific.
 - `uninstall.sh` also removes a Claude-only version left for later removal.
+- Python 3.11 or newer is needed for `install.py`: 3.9 and 3.10 no longer
+  get security fixes, and the Pillow versions pinned for them had known
+  vulnerabilities (fixed in Pillow 13, which needs 3.11). The Windows .exe
+  needs no Python.
+- Every pinned library is checked against the hash PyPI published
+  (`--require-hashes`, hashes from `tray/update_hashes.py`), in
+  `install.py` and in the Windows build.
 - Windows app removal deletes its folder with the path taken literally
   (PowerShell, not `cmd`, which expands `%...%` inside quotes) and only if
   it is the app's own `Programs\AI Usage Indicator` folder.
