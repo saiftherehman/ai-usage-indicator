@@ -1,6 +1,13 @@
 # Changelog
 
-## 4 (unreleased)
+## Unreleased
+
+- Battery panel: works from the keyboard. Tab, Shift+Tab and the up and
+  down arrows move between the tool rows, "Mark colours" and the buttons,
+  with a ring around the current one; Enter or Space opens it, Esc closes
+  the panel. The keyboard stays on the same item when the panel redraws.
+
+## 4 (2026-12-22)
 
 AI Usage Indicator: more than Claude.
 
