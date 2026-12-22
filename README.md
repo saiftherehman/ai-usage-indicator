@@ -15,8 +15,9 @@ bar, when each one refills, and whether you are on track to last until then.
 Tools that are not on the computer stay hidden.
 
 On Windows a left click on the icon opens the same panel as on GNOME, with
-coloured battery bars. On other Linux desktops the tray menu has **Show
-battery panel**. On macOS, and on Linux without `python3-tk`, the tray app
+coloured battery bars. Tab or the arrow keys move through it, Enter opens
+the current row or button, Esc closes it. On other Linux desktops the tray
+menu has **Show battery panel**. On macOS, and on Linux without `python3-tk`, the tray app
 shows the same information as a text menu (`▰▰▰▰▰▱▱▱▱▱`), because tray menus
 there can only show text. A tray icon is one small square, so the tray app
 draws all marks in one icon: one tool fills it, two sit side by side, three

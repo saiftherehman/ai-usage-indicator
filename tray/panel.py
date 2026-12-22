@@ -1,11 +1,13 @@
 """The battery panel: a small window like the GNOME extension's menu, with
 real coloured battery bars. Opened from the tray icon; closes on Esc or when
-it loses focus. Built with tkinter, which comes with Python."""
+it loses focus. Tab, Shift+Tab and the arrow keys move between the rows and
+buttons, Enter or Space opens them. Built with tkinter, which comes with Python."""
 import tkinter as tk
 
 from core import MARK_GUIDE, NONE_FOUND
 
 BG, FG, SUB, HEADER, LINE = "#2b2b2b", "#eeeeee", "#aaaaaa", "#e8a084", "#444444"
+FOCUS = HEADER                                  # ring around the item the keyboard is on
 TONES = {"green": "#6fd36f", "blue": "#5aa9f0", "yellow": "#f2d84a", "orange": "#f08a30",
          "red": "#ff5a5a", "grey": "#9a9a9a",
          "ok": "#8fd18f", "warn": "#f0b85a", "crit": "#ff6b6b", "dim": "#9a9a9a"}
@@ -45,6 +47,8 @@ class Panel:
         self._edge = y - 12 if self._above else y + 12
         self._place(w.winfo_reqheight())
         w.bind("<Escape>", self.close)
+        w.bind("<Down>", lambda e: (e.widget.tk_focusNext() or e.widget).focus_set())
+        w.bind("<Up>", lambda e: (e.widget.tk_focusPrev() or e.widget).focus_set())
         w.bind("<FocusOut>", lambda e: self.root.after(150, self._close_if_unfocused))
         w.focus_force()
 
@@ -61,6 +65,7 @@ class Panel:
 
     def fill(self, w, view):
         self._view = view
+        self._keyed = {}
         f = self.fonts
         tk.Label(w, text="AI limits", font=f["title"], fg=HEADER, bg=BG, anchor="w").pack(fill="x", padx=14, pady=(12, 2))
         if view["none"]:
@@ -97,6 +102,7 @@ class Panel:
         parts[2].pack(side="right")
         for widget in (head, *parts):
             widget.bind("<Button-1>", lambda e, tool_id=t["id"]: self._open(tool_id))
+        self._focusable(head, ("tool", t["id"]), lambda: self._open(t["id"]))
         if not is_open:
             return
         if t["account"]:
@@ -157,6 +163,7 @@ class Panel:
                         fg=SUB, bg=BG, anchor="w", padx=14, pady=4, cursor="hand2")
         head.pack(fill="x", pady=(8, 0))
         head.bind("<Button-1>", lambda e: self._toggle_guide())
+        self._focusable(head, ("guide",), self._toggle_guide)
         if not self.guide_open:
             return
         for tone, text in MARK_GUIDE:
@@ -178,9 +185,12 @@ class Panel:
         self.win.geometry(f"{WIDTH}x{h}+{self._px}+{max(8, top)}")
 
     def _redraw(self, view):
+        key = getattr(self.win.focus_get(), "focus_key", None)
         for child in self.win.winfo_children():
             child.destroy()
         self.fill(self.win, view)
+        if key in self._keyed:          # keep the keyboard on the same item
+            self._keyed[key].focus_set()
         self.win.update_idletasks()
         self._place(self.win.winfo_reqheight())
 
@@ -190,3 +200,13 @@ class Panel:
         b.bind("<Enter>", lambda e: b.configure(bg="#3a3a3a"))
         b.bind("<Leave>", lambda e: b.configure(bg=BG))
         b.bind("<Button-1>", lambda e: (self.close(), action()))
+        self._focusable(b, ("button", label), lambda: (self.close(), action()))
+
+    def _focusable(self, widget, key, action):
+        """Let the keyboard reach widget: Tab and the arrows stop on it, Enter
+        or Space runs action. key finds it again after a redraw."""
+        widget.configure(takefocus=1, highlightthickness=1, highlightbackground=BG, highlightcolor=FOCUS)
+        for k in ("<Return>", "<KP_Enter>", "<space>"):
+            widget.bind(k, lambda e: action())
+        widget.focus_key = key
+        self._keyed[key] = widget
