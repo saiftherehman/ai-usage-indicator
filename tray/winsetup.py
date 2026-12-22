@@ -14,7 +14,7 @@ import install      # the older Python installs, removed so there are never two 
 import system
 
 NAME = "AI Usage Indicator"
-VERSION = "4"
+VERSION = "5"
 PUBLISHER = "saiftherehman"
 EXE_NAME = "AI-Usage-Indicator.exe"
 APP_KEY = "AIUsageIndicator"        # value name under Run, key name under Uninstall

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5 (2026-12-22)
 
 - Battery panel: works from the keyboard. Tab, Shift+Tab and the up and
   down arrows move between the tool rows, "Mark colours" and the buttons,
